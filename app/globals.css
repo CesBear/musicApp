@@ -795,25 +795,6 @@ body::before {
 
 .mc-cta-row { display: flex; gap: 10px; flex-wrap: wrap; }
 
-.mc-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.mc-table th {
-  text-align: left;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-3);
-  font-weight: 500;
-  padding: 0 16px 14px;
-  border-bottom: 1px solid var(--border-1);
-}
-.mc-table td {
-  padding: 18px 16px;
-  border-bottom: 1px solid var(--border-1);
-  vertical-align: middle;
-  color: var(--text-2);
-}
-.mc-table tr:hover td { background: var(--surface-1); }
 .mc-progress {
   height: 4px;
   background: var(--surface-2);
@@ -1112,6 +1093,121 @@ body::before {
 .mc-fretboard-wrap::after  { right: 0; background: linear-gradient(270deg, var(--bg-0), transparent); }
 .mc-fretboard-wrap[data-fade-left]::before,
 .mc-fretboard-wrap[data-fade-right]::after { opacity: 1; }
+
+/* ─── Tríadas · tabla de posiciones como tablatura ───────────────
+   Filas = cuerdas (aguda arriba, como el mástil); columnas = formas.
+   Cada columna fija --inv (color de su inversión). */
+.mc-tt {
+  --tt-row: 46px;
+  --tt-line: rgba(255,255,255,0.2);
+  --tt-bar: rgba(255,255,255,0.34);
+  display: flex;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-3) transparent;
+}
+.mc-tt-gutter {
+  flex: 0 0 44px;
+  position: sticky; left: 0; z-index: 3;
+  background: var(--bg-1);
+}
+.mc-tt-string {
+  height: var(--tt-row);
+  display: flex; align-items: center; gap: 4px;
+  font-family: var(--font-mono); font-size: 13px; font-weight: 600;
+  color: var(--text-2);
+}
+.mc-tt-string small { font-size: 9.5px; font-weight: 500; color: var(--text-4); letter-spacing: 0.02em; }
+.mc-tt-group { flex: 1 1 0; display: flex; flex-direction: column; }
+.mc-tt-glabel {
+  height: 26px;
+  display: flex; align-items: center;
+  padding: 0 12px;
+  font-family: var(--font-mono); font-size: 10px; font-weight: 500;
+  letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--text-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mc-tt-cols { display: flex; flex: 1; }
+.mc-tt-col {
+  --tt-bg: var(--bg-1);
+  flex: 1 1 0; min-width: 100px;
+  display: flex; flex-direction: column;
+  border-radius: 12px;
+  transition: background 0.15s;
+}
+.mc-tt-col[data-focus] { --tt-bg: var(--surface-1); background: var(--tt-bg); }
+.mc-tt-head {
+  height: 58px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  padding: 0 6px; text-align: center;
+}
+.mc-tt-inv {
+  font-family: var(--font-mono); font-size: 15px; font-weight: 700; line-height: 1;
+  color: var(--inv);
+}
+.mc-tt-bass { font-size: 11.5px; line-height: 1.25; color: var(--text-3); }
+.mc-tt-shape { position: relative; }
+.mc-tt-row {
+  position: relative;
+  height: var(--tt-row);
+  display: flex; align-items: center; justify-content: center;
+}
+/* La cuerda: corre de columna a columna sin cortes */
+.mc-tt-row::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px;
+  background: var(--tt-line);
+}
+/* Traste escrito sobre la cuerda, a la izquierda de la nota (como en una tab) */
+.mc-tt-fret {
+  position: absolute; right: calc(50% + 19px);
+  min-width: 26px; padding: 0 4px;
+  text-align: right;
+  font-family: var(--font-mono); font-size: 15px; font-weight: 700; line-height: 20px;
+  color: var(--text-1);
+  background: var(--tt-bg);
+  transition: background 0.15s;
+}
+.mc-tt-note {
+  position: relative; z-index: 2;
+  width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--inv); color: #0a0806;
+  font-family: var(--font-mono); font-weight: 700; letter-spacing: -0.02em; line-height: 1;
+  box-shadow: 0 1.5px 3px rgba(0,0,0,0.55);
+}
+/* Anillo en la fundamental, igual que en el mástil */
+.mc-tt-note.root {
+  box-shadow: 0 0 0 2.5px var(--tt-bg), 0 0 0 4px color-mix(in oklch, var(--inv) 75%, transparent), 0 1.5px 3px rgba(0,0,0,0.55);
+  transition: box-shadow 0.15s;
+}
+/* Une las tres notas de la forma, como la línea punteada del mástil */
+.mc-tt-link {
+  position: absolute; z-index: 1;
+  left: calc(50% - 0.75px);
+  top: calc(var(--tt-row) / 2); bottom: calc(var(--tt-row) / 2);
+  border-left: 1.5px dashed var(--inv); opacity: 0.55;
+}
+/* Barras de compás: inicio, doble barra en la octava, cierre */
+.mc-tt-col:first-child .mc-tt-shape::before,
+.mc-tt-group:last-child .mc-tt-col:last-child .mc-tt-shape::after {
+  content: ""; position: absolute;
+  top: calc(var(--tt-row) / 2); bottom: calc(var(--tt-row) / 2);
+  width: 1px; background: var(--tt-bar);
+}
+.mc-tt-col:first-child .mc-tt-shape::before { left: 0; }
+.mc-tt-group:last-child .mc-tt-col:last-child .mc-tt-shape::after { right: 0; }
+.mc-tt-group + .mc-tt-group .mc-tt-col:first-child .mc-tt-shape::before {
+  width: 4px; background: none;
+  border-left: 1px solid var(--tt-bar); border-right: 1px solid var(--tt-bar);
+}
+.mc-tt-foot {
+  height: 34px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.02em;
+  color: var(--text-3);
+}
 
 /* ─── MusicApp · Login v2 styles ─────────────────────────────
    Append this block to your app/globals.css (or merge with the

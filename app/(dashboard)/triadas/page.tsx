@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useState, useMemo, type CSSProperties } from "react"
 import FretboardNeck from "@/components/FretboardNeck"
 import { ROOT_NAMES, DEGREE_COLORS, bestRootName, spellNote } from "@/data/scales"
 import { TRIAD_QUALITIES as QUALITIES, TRIAD_STRING_SETS, findTriadShapes, type TriadQuality as Quality, type TriadShape } from "@/data/chords"
@@ -21,15 +21,21 @@ const INV_COLORS = [
 ]
 const INV_LABELS = ["R", "1ª", "2ª"]
 const INV_NAMES  = ["Posición de raíz", "1ª inversión (3ra en el bajo)", "2ª inversión (5ta en el bajo)"]
+const BASS_NAMES = ["Raíz", "3ra", "5ta"]
+
+// Tamaño del nombre dentro del círculo, como en el mástil (C#, Bbb…)
+const noteFontSize = (name: string) => name.length > 2 ? 8 : name.length > 1 ? 9 : 10.5
 
 // ─── Triad Neck SVG ──────────────────────────────────────────────────────────
 
 const R = 12.5
 
-function TriadNeck({ shapes, strings, names }: {
+function TriadNeck({ shapes, strings, names, focusId, onFocus }: {
   shapes: TriadShape[]
   strings: [number, number, number]
   names: [string, string, string]   // fundamental, 3ª, 5ª ya deletreadas
+  focusId: string | null            // forma resaltada desde la tabla (las demás se atenúan)
+  onFocus: (id: string | null) => void
 }) {
   return (
     <FretboardNeck numFrets={22} activeStrings={new Set(strings)}>
@@ -46,7 +52,15 @@ function TriadNeck({ shapes, strings, names }: {
         const lineX = (Math.min(...xs) + Math.max(...xs)) / 2
 
         return (
-          <g key={shape.id}>
+          <g key={shape.id}
+            opacity={focusId && focusId !== shape.id ? 0.18 : 1}
+            style={{ transition: "opacity 0.18s ease" }}
+            onMouseEnter={() => onFocus(shape.id)}
+            onMouseLeave={() => onFocus(null)}>
+            {/* Área de hover de toda la forma: el resaltado no parpadea al pasar de una nota a otra */}
+            <rect x={Math.min(...xs) - R - 4} y={minY - R - 4}
+              width={Math.max(...xs) - Math.min(...xs) + 2 * R + 8} height={maxY - minY + 2 * R + 8}
+              fill="transparent" />
             <line x1={lineX} y1={minY} x2={lineX} y2={maxY}
               stroke={color} strokeWidth={1.5} opacity={0.5} strokeDasharray="3 2" />
 
@@ -63,7 +77,7 @@ function TriadNeck({ shapes, strings, names }: {
                   )}
                   <circle cx={x} cy={y} r={R} fill={color} filter={`url(#${noteShadow})`} />
                   <text x={x} y={y + 0.5} textAnchor="middle" dominantBaseline="middle"
-                    fontSize={name.length > 2 ? 8 : name.length > 1 ? 9 : 10.5}
+                    fontSize={noteFontSize(name)}
                     fontWeight="700" fill="#0a0806"
                     style={{ fontFamily: "var(--font-mono)", pointerEvents: "none", userSelect: "none" }}>
                     {name}
@@ -85,12 +99,90 @@ function TriadNeck({ shapes, strings, names }: {
   )
 }
 
+// ─── Tabla de posiciones (tablatura) ─────────────────────────────────────────
+// Filas = cuerdas en el orden del mástil (aguda arriba); columnas = formas, de la
+// cejuela hacia el traste 22. Cada celda: traste sobre la línea de la cuerda y la
+// nota en un círculo del color de la inversión (con anillo en la fundamental),
+// igual que en el mástil.
+
+function TriadTab({ shapes, strings, names, focusId, onFocus }: {
+  shapes: TriadShape[]
+  strings: [number, number, number]   // de aguda a grave
+  names: [string, string, string]
+  focusId: string | null
+  onFocus: (id: string | null) => void
+}) {
+  // Las formas que empiezan del traste 12 en adelante son las mismas, 12 trastes más arriba
+  const groups = [
+    { label: "Primera octava",               shapes: shapes.filter(s => Math.min(...s.frets) < 12) },
+    { label: "Segunda octava · +12 trastes", shapes: shapes.filter(s => Math.min(...s.frets) >= 12) },
+  ].filter(g => g.shapes.length > 0)
+
+  return (
+    <div className="mc-tt">
+      <div className="mc-tt-gutter" aria-hidden>
+        <div className="mc-tt-glabel" />
+        <div className="mc-tt-head" />
+        {strings.map(str => (
+          <div key={str} className="mc-tt-string">
+            {STRING_LABELS[str]}<small>{6 - str}ª</small>
+          </div>
+        ))}
+        <div className="mc-tt-foot" />
+      </div>
+
+      {groups.map((g, gi) => (
+        <div key={gi} className="mc-tt-group" style={{ flexGrow: g.shapes.length }}>
+          <div className="mc-tt-glabel">{g.label}</div>
+          <div className="mc-tt-cols">
+            {g.shapes.map(s => {
+              const lo = Math.min(...s.frets), hi = Math.max(...s.frets)
+              // frets[i] y tones[i] van con strings[i]
+              const cells = strings.map(str => {
+                const i = s.strings.indexOf(str)
+                return { str, fret: s.frets[i], tone: s.tones[i] }
+              })
+              return (
+                <div key={s.id} className="mc-tt-col" role="group"
+                  aria-label={`${INV_NAMES[s.inversion]}, trastes ${lo} a ${hi}: ${cells.map(c => `${STRING_LABELS[c.str]} traste ${c.fret} ${names[c.tone]}`).join(", ")}`}
+                  data-focus={focusId === s.id || undefined}
+                  style={{ "--inv": INV_COLORS[s.inversion] } as CSSProperties}
+                  onMouseEnter={() => onFocus(s.id)}
+                  onMouseLeave={() => onFocus(null)}>
+                  <div className="mc-tt-head">
+                    <span className="mc-tt-inv">{INV_LABELS[s.inversion]}</span>
+                    <span className="mc-tt-bass">{BASS_NAMES[s.inversion]} en el bajo</span>
+                  </div>
+                  <div className="mc-tt-shape">
+                    <span className="mc-tt-link" />
+                    {cells.map(c => (
+                      <div key={c.str} className="mc-tt-row">
+                        <span className="mc-tt-fret">{c.fret}</span>
+                        <span className={`mc-tt-note${c.tone === 0 ? " root" : ""}`}
+                          style={{ fontSize: noteFontSize(names[c.tone]) }}>
+                          {names[c.tone]}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mc-tt-foot">trastes {lo}–{hi}</div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 export default function TriadasPage() {
   const [rootIdx,    setRootIdx]    = useState(9)         // A
   const [quality,    setQuality]    = useState<Quality>("major")
   const [setIdx,     setSetIdx]     = useState(0)
+  const [focusId,    setFocusId]    = useState<string | null>(null)   // forma bajo el cursor (tabla ↔ mástil)
 
   const qDef      = QUALITIES.find(q => q.value === quality)!
   const stringSet = STRING_SETS[setIdx]
@@ -213,7 +305,7 @@ export default function TriadasPage() {
           <span className="mc-section-hint">{shapes.length} formas</span>
         </div>
 
-        <TriadNeck shapes={shapes} strings={stringSet.strings} names={names} />
+        <TriadNeck shapes={shapes} strings={stringSet.strings} names={names} focusId={focusId} onFocus={setFocusId} />
 
         {/* Inversion legend */}
         <div style={{ display: "flex", gap: 20, marginTop: 16, flexWrap: "wrap" }}>
@@ -236,68 +328,13 @@ export default function TriadasPage() {
         </div>
       </div>
 
-      {/* All positions table */}
+      {/* All positions: tablatura, una columna por forma */}
       <div className="mc-section">
         <div className="mc-section-head">
           <span className="mc-eyebrow">Tabla de posiciones</span>
+          <span className="mc-section-hint">Pasa el cursor sobre una forma para verla en el mástil</span>
         </div>
-        <div style={{ overflowX: "auto" }}>
-          <table className="mc-table">
-            <thead>
-              <tr>
-                <th>Inversión</th>
-                {[...stringSet.strings].sort((a, b) => b - a).map(str => (
-                  <th key={str} style={{ textTransform: "none" }}>{STRING_LABELS[str]} ({6 - str}ª)</th>
-                ))}
-                <th>Notas</th>
-                <th>Posición</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shapes.map(s => {
-                const sorted = [...s.strings].sort((a, b) => a - b) as [number,number,number]
-                const fromHighest = [...sorted].reverse()
-                const fretForStr = (str: number) => s.frets[sorted.indexOf(str)]
-                const fret = (str: number) => {
-                  const f = fretForStr(str)
-                  return f === 0 ? "○" : String(f)
-                }
-                return (
-                  <tr key={s.id}>
-                    <td>
-                      <span style={{ color: INV_COLORS[s.inversion], fontFamily: "var(--font-mono)", fontWeight: 700 }}>
-                        {INV_LABELS[s.inversion]}
-                      </span>
-                      <span style={{ color: "rgba(255,255,255,0.56)", fontSize: 11, marginLeft: 8 }}>
-                        {["Raíz","3ra","5ta"][s.inversion]} en bajo
-                      </span>
-                    </td>
-                    {fromHighest.map(str => (
-                      <td key={str}>
-                        <span style={{ fontFamily: "var(--font-mono)", fontWeight: 600, color: "rgba(255,255,255,0.85)" }}>
-                          {fret(str)}
-                        </span>
-                        <span style={{ color: "rgba(255,255,255,0.505)", fontSize: 11, marginLeft: 6 }}>
-                          {names[s.tones[sorted.indexOf(str)]]}
-                        </span>
-                      </td>
-                    ))}
-                    <td>
-                      <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "rgba(255,255,255,0.74)" }}>
-                        {s.tones.map(t => names[t]).join(" · ")}
-                      </span>
-                    </td>
-                    <td>
-                      <span className="mc-mono-tag">
-                        tr. {Math.min(...s.frets)}–{Math.max(...s.frets)}
-                      </span>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+        <TriadTab shapes={shapes} strings={stringSet.strings} names={names} focusId={focusId} onFocus={setFocusId} />
       </div>
 
     </div>
