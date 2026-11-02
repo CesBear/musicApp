@@ -3,7 +3,7 @@
 import { Fragment, useState, useEffect, useCallback } from "react"
 import ChordDiagram from "@/components/ChordDiagram"
 import { CHORD_VOICINGS, CHORD_TYPES, ROOT_NOTES, ChordType, computeTriads, rootToIdx } from "@/data/chords"
-import { GUITAR_TUNING, GUITAR_TUNING_MIDI, NOTE_NAMES, DEGREE_COLORS } from "@/data/scales"
+import { GUITAR_TUNING, GUITAR_TUNING_MIDI, DEGREE_COLORS, bestRootName, degreeSemitones, spellNote } from "@/data/scales"
 import { playChord, playGuitarString } from "@/lib/audio"
 
 const ACCENT = DEGREE_COLORS[0]
@@ -15,23 +15,11 @@ function baseFretOf(v: { frets: number[] }): number {
   return active.length ? Math.min(...active) : 0
 }
 
-function triadQuality(type: ChordType): "major" | "minor" {
-  return (type === "minor" || type === "m7") ? "minor" : "major"
-}
+// Las tríadas en grupos de cuerdas solo son voicings completos del acorde mayor y del menor:
+// en un 7, 6, add9 o 9 les falta la nota que le da nombre al acorde.
+const TYPES_WITH_TRIADS: ChordType[] = ["major", "minor"]
 
-// Una tríada mayor/menor solo es un subconjunto válido de acordes que contienen 1-3-5:
-// para sus2/sus4 (que reemplazan la 3ª) mostrarla sería enseñar notas equivocadas.
-const TYPES_WITHOUT_TRIADS: ChordType[] = ["sus2", "sus4"]
-
-function degreeLabel(interval: number, type: ChordType): string {
-  const M: Record<number, string> = {
-    0: "1", 1: "b9", 2: type === "sus2" ? "2" : "9", 3: "b3", 4: "3", 5: "4",
-    6: "b5", 7: "5", 8: "#5", 9: "6", 10: "b7", 11: "7",
-  }
-  return M[interval] ?? ""
-}
-
-const GROUPS = ["tríadas", "séptimas", "extendidos"] as const
+const GROUPS = ["tríadas", "añadidas", "séptimas", "extendidos"] as const
 
 export default function ChordBuilderPage() {
   const [root, setRoot] = useState("A")
@@ -39,7 +27,7 @@ export default function ChordBuilderPage() {
   const [posIdx, setPosIdx] = useState(0)
 
   const mainVoicings  = CHORD_VOICINGS[root]?.[type] ?? []
-  const extraVoicings = TYPES_WITHOUT_TRIADS.includes(type) ? [] : computeTriads(rootToIdx(root), triadQuality(type))
+  const extraVoicings = TYPES_WITH_TRIADS.includes(type) ? computeTriads(rootToIdx(root), type as "major" | "minor") : []
   const voicings      = [...mainVoicings, ...extraVoicings]
   const voicing       = voicings[posIdx] ?? voicings[0]
 
@@ -48,13 +36,16 @@ export default function ChordBuilderPage() {
   const typeInfo    = CHORD_TYPES.find(t => t.type === type)!
   const chordSymbol = typeInfo.symbol
 
-  const rootIdx = rootToIdx(root)
+  const rootIdx  = rootToIdx(root)
+  // Nombre que se lee con menos alteraciones (C# mayor → Db) y cada nota deletreada por su grado
+  const rootName = bestRootName(rootIdx, typeInfo.degrees)
   const noteEntries = voicing
     ? [...new Map(voicing.frets.map((f, i) => {
         if (f < 0) return null
         const idx = (GUITAR_TUNING[i] + f) % 12
         const interval = (idx - rootIdx + 12) % 12
-        return [idx, { note: NOTE_NAMES[idx], interval, degree: degreeLabel(interval, type) }] as const
+        const degree = typeInfo.degrees.find(d => degreeSemitones(d) % 12 === interval) ?? "?"
+        return [idx, { note: spellNote(rootName, degree), interval, degree }] as const
       }).filter(Boolean) as [number, { note: string; interval: number; degree: string }][]).values()]
     : []
   const orderedNotes = [...noteEntries].sort((x, y) => x.interval - y.interval)
@@ -103,13 +94,17 @@ export default function ChordBuilderPage() {
         <div>
           <div className="mc-eyebrow" style={{ marginBottom: 6 }}>Estudio · Chord Builder</div>
           <h1 style={{ fontFamily: "var(--font-display)", fontSize: 36, fontWeight: 400, letterSpacing: "-0.025em", lineHeight: 1, margin: 0 }}>
-            <span style={{ color: ACCENT }}>{root}</span>
+            <span style={{ color: ACCENT }}>{rootName}</span>
             <span style={{ color: "rgba(255,255,255,0.85)", fontStyle: "italic" }}>{chordSymbol || " mayor"}</span>
           </h1>
           <div className="mc-meta-row" style={{ marginTop: 8 }}>
-            <span className="mc-mono-tag">{typeInfo.description}</span>
+            <span className="mc-mono-tag" style={{ textTransform: "none" }}>{typeInfo.description}</span>
             <span className="mc-meta-sep">·</span>
             <span className="mc-meta-text">{voicing?.barre ? `Cejilla en traste ${voicing.barre.fret}` : "Sin cejilla"}</span>
+            {rootName !== root && <>
+              <span className="mc-meta-sep">·</span>
+              <span className="mc-meta-text">Se escribe {rootName}{chordSymbol}, enarmónico de {root}{chordSymbol}: menos alteraciones</span>
+            </>}
             <span className="mc-meta-sep">·</span>
             <span className="mc-meta-text" style={{ color: "rgba(255,255,255,0.56)", fontSize: 12 }}>← → cambia posición · click en cuerda para oírla</span>
           </div>
@@ -179,7 +174,7 @@ export default function ChordBuilderPage() {
                 <button onClick={next} style={arrowStyle} aria-label="Voicing siguiente">›</button>
               </div>
 
-              <ChordDiagram voicing={voicing} name={root} symbol={chordSymbol} size="lg" onPlay={handleStrum} onStringPlay={handleStringPlay} />
+              <ChordDiagram voicing={voicing} name={rootName} symbol={chordSymbol} size="lg" onPlay={handleStrum} onStringPlay={handleStringPlay} />
 
               {/* Pips: voicings principales (acento) · tríadas (tenues) */}
               <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap", justifyContent: "center" }}>

@@ -5,11 +5,10 @@ import Link from "next/link"
 import dynamic from "next/dynamic"
 import type { CircleSelection } from "@/components/CircleOfFifths"
 const CircleOfFifths = dynamic(() => import("@/components/CircleOfFifths"), { ssr: false })
-import { CIRCLE_NOTES } from "@/data/circle"
+import { CIRCLE_NOTES, keyScaleNotes } from "@/data/circle"
 import {
   DEGREE_COLORS, DEGREE_LABELS,
   MAJOR_TRIADS, MINOR_TRIADS,
-  getNoteName,
 } from "@/data/scales"
 
 export default function CirculoQuintasPage() {
@@ -17,19 +16,14 @@ export default function CirculoQuintasPage() {
     name: "C", kind: "major", rootIdx: 0, sharps: 0, hue: 70,
   })
 
-  const majorIntervals = [0, 2, 4, 5, 7, 9, 11]
-  const minorIntervals = [0, 2, 3, 5, 7, 8, 10]
-  const intervals = selected?.kind === "minor" ? minorIntervals : majorIntervals
   const triads = selected?.kind === "minor" ? MINOR_TRIADS : MAJOR_TRIADS
-  const notes = selected ? intervals.map(i => (selected.rootIdx + i) % 12) : []
+  // Deletreadas desde el nombre de la tonalidad: en F mayor la 4ª es Bb, no A#
+  const notes = selected ? keyScaleNotes(selected.name, selected.kind) : []
 
   const idx = CIRCLE_NOTES.findIndex(n => selected?.kind === "major" ? n.major === selected.name : n.minor === selected?.name)
   const note = idx >= 0 ? CIRCLE_NOTES[idx] : null
   const relativeName = selected?.kind === "major" ? note?.minor : note?.major
 
-  const tonic = selected ? selected.rootIdx : 0
-  const subdominant = (tonic + 5) % 12
-  const dominant = (tonic + 7) % 12
 
   return (
     <div className="flex flex-col gap-8">
@@ -77,7 +71,7 @@ export default function CirculoQuintasPage() {
                   {notes.map((n, i) => (
                     <div key={i} className="mc-anatomy-note" style={{ minWidth: 44 }}>
                       <span className="mc-anatomy-deg" style={{ color: DEGREE_COLORS[i] }}>{DEGREE_LABELS[i]}</span>
-                      <span className="mc-anatomy-noteName" style={{ fontSize: 14 }}>{getNoteName(n)}</span>
+                      <span className="mc-anatomy-noteName" style={{ fontSize: 14 }}>{n}</span>
                     </div>
                   ))}
                 </div>
@@ -87,13 +81,13 @@ export default function CirculoQuintasPage() {
                 <p className="mc-info-label">Cadencia principal · I – IV – V</p>
                 <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
                   {[
-                    { deg: "I",  note: tonic,       q: triads[0] },
-                    { deg: "IV", note: subdominant, q: triads[3] },
-                    { deg: "V",  note: dominant,    q: triads[4] },
+                    { deg: "I",  note: notes[0], q: triads[0] },
+                    { deg: "IV", note: notes[3], q: triads[3] },
+                    { deg: "V",  note: notes[4], q: triads[4] },
                   ].map((c, i) => (
                     <div key={i} className="mc-cadence-card">
                       <span className="mc-cadence-deg">{c.deg}</span>
-                      <span className="mc-cadence-name">{getNoteName(c.note)}{c.q.symbol}</span>
+                      <span className="mc-cadence-name">{c.note}{c.q.symbol}</span>
                     </div>
                   ))}
                 </div>

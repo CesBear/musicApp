@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { palette, voicingsFor, chordTones, keyScales, PROGRESSION_PRESETS, type Mode } from "@/lib/harmony"
+import { spellDegrees, spellScale, notePc } from "@/data/scales"
 import { chordPcs } from "../helpers/music"
 
 const MODES: Mode[] = ["major", "minor"]
@@ -41,6 +42,19 @@ describe("prestados y dominantes secundarias", () => {
 })
 
 describe("escalas para improvisar", () => {
+  it("el nombre de cada escala permite escribirla letra por letra sin dobles alteraciones (12 tonalidades)", () => {
+    const ascii = (n: string) => n.replace(/♭/g, "b").replace(/♯/g, "#")
+    const problems: string[] = []
+    for (let key = 0; key < 12; key++) for (const mode of MODES) {
+      const scales = [...keyScales(key, mode), ...[false, true].flatMap(sev => palette(key, mode, sev).map(c => c.scale))]
+      for (const sc of scales) {
+        const notes = spellScale(ascii(sc.name.split(" ")[0]), spellDegrees([...sc.intervals]))
+        if (notes.some(n => /##|bb/.test(n)) || notes.some((n, i) => notePc(n) !== (sc.rootIdx + sc.intervals[i]) % 12))
+          problems.push(`${key} ${mode}: ${sc.name} = ${notes.join(" ")}`)
+      }
+    }
+    expect(problems, problems.slice(0, 5).join("\n")).toEqual([])
+  })
   it("la escala recomendada contiene todas las notas de su acorde (12 tonalidades, mayor y menor, con y sin 7ª)", () => {
     const problems: string[] = []
     for (let key = 0; key < 12; key++) for (const mode of MODES) for (const sev of [false, true]) {

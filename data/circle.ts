@@ -1,4 +1,6 @@
 // Circle of Fifths layout data
+import { SCALE_TYPES, spellScale } from "./scales"
+
 export type CircleNote = {
   major: string
   minor: string
@@ -20,3 +22,10 @@ export const CIRCLE_NOTES: CircleNote[] = [
   { major: "Bb", minor: "Gm",  rootIdx: 10, sharps: -2 },
   { major: "F",  minor: "Dm",  rootIdx: 5,  sharps: -1 },
 ]
+
+// Notes of a key, spelled from its name on the circle: F → F G A Bb C D E (never A#),
+// D#m → D# E# F# G# A# B C#
+export function keyScaleNotes(name: string, kind: "major" | "minor"): string[] {
+  const scale = SCALE_TYPES.find(s => s.name === (kind === "major" ? "Mayor" : "Menor Natural"))!
+  return spellScale(name.replace(/m$/, ""), scale.degrees)
+}

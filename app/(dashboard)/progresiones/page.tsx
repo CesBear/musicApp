@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useRef, useEffect, useMemo, useCallback } from "react"
-import { NOTE_NAMES, NOTE_NAMES_FLAT, DEGREE_COLORS } from "@/data/scales"
+import { NOTE_NAMES, NOTE_NAMES_FLAT, DEGREE_COLORS, spellDegrees, spellScale } from "@/data/scales"
 import { ALL_PATTERNS } from "@/data/rhythms"
 import { playChord, scheduleChord, getAudioTime, getVisualLatencyMs, stopAllGuitarNotes } from "@/lib/audio"
 import { playStrokeOnFrets } from "@/lib/rhythmAudio"
@@ -254,6 +254,13 @@ export default function ProgresionesPage() {
   const emph = emphasis(challenge.focus)
   // Las notas resaltadas siempre se dibujan, aunque no estén en la escala elegida (p. ej. un prestado)
   const mapIntervals = [...new Set([...scale.intervals, ...(emph ?? []).map(t => (t - scale.rootIdx + 12) % 12)])].sort((a, b) => a - b)
+  // Nombres del mapa deletreados: la escala desde su nombre (en Fa, Bb y no A#) y las notas
+  // resaltadas como las escribe su acorde (el G# de E7, no Ab)
+  const ascii = (n: string) => n.replace(/♭/g, "b").replace(/♯/g, "#")
+  const scaleNames = spellScale(ascii(scale.name.split(" ")[0]), spellDegrees([...scale.intervals]))
+  const nameByPc = new Map(scale.intervals.map((iv, i) => [(scale.rootIdx + iv) % 12, scaleNames[i]] as const))
+  for (const c of [current, next]) c?.tones.forEach((t, i) => { if (!nameByPc.has(t)) nameByPc.set(t, ascii(c.toneNames[i])) })
+  const mapNames = mapIntervals.map(iv => nameByPc.get((scale.rootIdx + iv) % 12) ?? NOTE_NAMES[(scale.rootIdx + iv) % 12])
   const toneNames = (c: HarmonyChord) => c.toneNames.join(" · ")
 
   // ─── Estilos ───────────────────────────────────────────────────────────────
@@ -492,7 +499,7 @@ export default function ProgresionesPage() {
           </div>
           <span style={{ fontSize: 12.5, color: "var(--text-2)" }}>{scale.name}{emph ? " · con aro blanco: las notas del reto" : ""}</span>
         </div>
-        <Fretboard rootIdx={scale.rootIdx} intervals={mapIntervals} displayMode={labels}
+        <Fretboard rootIdx={scale.rootIdx} intervals={mapIntervals} noteNames={mapNames} displayMode={labels}
           emphasizeNotes={emph ? new Set(emph) : null} />
 
         <div className="pg-challenge">

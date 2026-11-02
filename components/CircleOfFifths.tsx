@@ -1,8 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { CIRCLE_NOTES } from "@/data/circle"
-import { getNoteName } from "@/data/scales"
+import { CIRCLE_NOTES, keyScaleNotes } from "@/data/circle"
 
 // Color by tonal function
 const FUNC_COLOR: Record<string, string> = {
@@ -14,9 +13,6 @@ const FUNC_COLOR: Record<string, string> = {
   "v":    "#c4503a", "♭VII": "#c4503a", "ii°":  "#8b5ba8",
   "VI":   "#c89535",
 }
-
-const MAJOR_IVLS = [0, 2, 4, 5, 7, 9, 11]
-const MINOR_IVLS = [0, 2, 3, 5, 7, 8, 10]
 
 export type CircleSelection = {
   name: string
@@ -86,8 +82,7 @@ export default function CircleOfFifths({ selected, onSelect }: Props) {
 
   // Scale notes for center panel
   const scaleNotes = selected
-    ? (selected.kind === "major" ? MAJOR_IVLS : MINOR_IVLS)
-        .map(i => getNoteName((selected.rootIdx + i) % 12))
+    ? keyScaleNotes(selected.name, selected.kind)
     : null
 
   return (

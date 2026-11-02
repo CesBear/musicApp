@@ -1,7 +1,7 @@
 // Armonía para Progresiones: la paleta de acordes de una tonalidad (diatónicos, con o
 // sin 7ª, prestados y dominantes secundarias), sus notas, sus voicings y la escala
 // recomendada para improvisar encima de cada uno. Sin dependencias de audio ni de UI.
-import { NOTE_NAMES, NOTE_NAMES_FLAT } from "@/data/scales"
+import { NOTE_NAMES, NOTE_NAMES_FLAT, spellDegrees, spellScale } from "@/data/scales"
 import { CIRCLE_NOTES } from "@/data/circle"
 import { CHORD_VOICINGS, computeTriads, type ChordVoicing } from "@/data/chords"
 
@@ -99,8 +99,14 @@ function make(keyRoot: number, mode: Mode, id: string, degree: string, semis: nu
   return { id, degree, rootIdx, quality, name: root + SUFFIX[quality], group, func, tones: chordTones(rootIdx, quality), toneNames: spellChord(root, quality), scale, hint }
 }
 
-const sc = (rootIdx: number, key: keyof typeof SCALES, flat: boolean): ImprovScale =>
-  ({ rootIdx: rootIdx % 12, intervals: [...SCALES[key].intervals], name: `${pcName(rootIdx, flat)} ${SCALES[key].name}` })
+// El nombre de la escala sigue la armadura de la tonalidad, salvo que la obligue a dobles
+// alteraciones: el eólico prestado en Re♭ mayor sería Re♭ Mi♭ Fa♭ … Si𝄫, así que se escribe Do♯ eólico
+const sc = (rootIdx: number, key: keyof typeof SCALES, flat: boolean): ImprovScale => {
+  const intervals = [...SCALES[key].intervals]
+  const doubles = (f: boolean) => spellScale(pcName(rootIdx, f).replace("♭", "b").replace("♯", "#"), spellDegrees(intervals)).some(n => /##|bb/.test(n))
+  const useFlat = doubles(flat) && !doubles(!flat) ? !flat : flat
+  return { rootIdx: rootIdx % 12, intervals, name: `${pcName(rootIdx, useFlat)} ${SCALES[key].name}` }
+}
 
 /** Paleta de acordes de la tonalidad: 7 diatónicos + prestados + dominantes secundarias. */
 export function palette(keyRoot: number, mode: Mode, sevenths: boolean): HarmonyChord[] {

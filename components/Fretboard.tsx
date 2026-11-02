@@ -2,8 +2,8 @@
 
 import FretboardNeck from "@/components/FretboardNeck"
 import {
-  GUITAR_TUNING, GUITAR_TUNING_MIDI, DEGREE_COLORS,
-  getIntervalLabel,
+  GUITAR_TUNING, GUITAR_TUNING_MIDI, DEGREE_COLORS, DEGREE_SYMBOLS, NOTE_NAMES,
+  degreeColor, intervalLabel, spellDegrees,
 } from "@/data/scales"
 
 type DisplayMode = "notes" | "intervals" | "degrees"
@@ -11,7 +11,9 @@ type DisplayMode = "notes" | "intervals" | "degrees"
 interface FretboardProps {
   rootIdx:         number
   intervals:       number[]
-  position?:       { startFret: number; endFret: number } | null
+  degrees?:        string[]             // grado deletreado de cada intervalo ("b3", "#4"); por defecto spellDegrees(intervals)
+  noteNames?:      string[]             // nota deletreada de cada intervalo ("Eb", no "D#"); por defecto NOTE_NAMES
+  position?:       { startFret: number; endFret: number; cells?: Set<string> } | null   // cells: "cuerda-traste" de la posición
   displayMode?:    DisplayMode
   focusMode?:      boolean
   highlightNotes?: Set<number> | null
@@ -21,7 +23,7 @@ interface FretboardProps {
 }
 
 export default function Fretboard({
-  rootIdx, intervals,
+  rootIdx, intervals, degrees, noteNames,
   position = null,
   displayMode = "notes",
   focusMode = false,
@@ -32,6 +34,7 @@ export default function Fretboard({
 }: FretboardProps) {
   const R = 13.5
   const scaleSet = new Set(intervals.map(i => (rootIdx + i) % 12))
+  const degreeNames = degrees ?? spellDegrees(intervals)
 
   return (
     <FretboardNeck
@@ -55,7 +58,7 @@ export default function Fretboard({
             if (!scaleSet.has(norm)) return null
 
             const isRoot      = norm === ((rootIdx % 12) + 12) % 12
-            const inPos       = !position || (fret >= position.startFret && fret <= position.endFret)
+            const inPos       = !position || (position.cells ? position.cells.has(`${s}-${fret}`) : fret >= position.startFret && fret <= position.endFret)
             const inChord     = !highlightNotes || highlightNotes.has(norm)
             const inStringSet = !activeStrings || activeStrings.has(s)
 
@@ -71,11 +74,14 @@ export default function Fretboard({
             const x = noteX(fret)
             const y = sy(s)
 
-            const degreeIdx = intervals.indexOf(((semi - rootIdx) % 12 + 12) % 12)
-            const color = isRoot ? DEGREE_COLORS[0] : (degreeIdx >= 0 ? DEGREE_COLORS[degreeIdx] : "rgba(255,255,255,0.85)")
+            // Color y etiqueta salen del grado (la 5ª es violeta en toda escala), no de la posición en `intervals`
+            const rel   = ((semi - rootIdx) % 12 + 12) % 12
+            const toneIdx = intervals.indexOf(rel)
+            const deg   = degreeNames[toneIdx] ?? DEGREE_SYMBOLS[rel]
+            const color = isRoot ? DEGREE_COLORS[0] : degreeColor(deg)
 
             const r = isRoot ? R + 1 : R
-            const label = getIntervalLabel(semi, rootIdx, displayMode)
+            const label = displayMode === "notes" ? noteNames?.[toneIdx] ?? NOTE_NAMES[norm] : displayMode === "intervals" ? intervalLabel(deg) : deg
 
             return (
               <g key={`${s}-${fret}`} style={{ transition: "opacity 0.22s ease", cursor: onNoteClick ? "pointer" : "default" }} opacity={opacity}
@@ -88,7 +94,7 @@ export default function Fretboard({
                 <circle cx={x} cy={y} r={r} fill={color} filter={`url(#${noteShadow})`} />
                 {emphasized && <circle cx={x} cy={y} r={r + 2.5} fill="none" stroke="#fff" strokeWidth={2} opacity={0.9} />}
                 <text x={x} y={y + 0.5} textAnchor="middle" dominantBaseline="middle"
-                  fontSize={label.length > 1 ? 9.5 : 11}
+                  fontSize={label.length > 2 ? 8 : label.length > 1 ? 9.5 : 11}
                   fontWeight="700" fill="#0c0a08"
                   style={{ fontFamily: "var(--font-mono)", pointerEvents: "none", userSelect: "none", letterSpacing: "-0.02em" }}>
                   {label}

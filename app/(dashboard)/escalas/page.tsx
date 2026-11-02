@@ -3,10 +3,17 @@
 import { useState } from "react"
 import Fretboard from "@/components/Fretboard"
 import {
-  NOTE_NAMES, SCALE_TYPES, SCALE_INFO, DEGREE_COLORS, DEGREE_LABELS,
-  INTERVAL_NAMES, getNoteName, getScalePositions,
+  ROOT_NAMES, SCALE_TYPES, SCALE_INFO, DEGREE_COLORS,
+  degreeColor, intervalLabel, spellScaleOn, getScalePositions, positionSystem,
 } from "@/data/scales"
 import { playScale, playGuitarString } from "@/lib/audio"
+
+const POSITION_SYSTEM = {
+  box:    "box pentatónico, 2 notas por cuerda",
+  "3nps": "3 notas por cuerda",
+  blues:  "box pentatónico + nota azul",
+  window: "4 trastes, un dedo por traste",
+} as const
 
 export default function EscalasPage() {
   const [rootIdx,      setRootIdx]      = useState(9)
@@ -17,8 +24,8 @@ export default function EscalasPage() {
 
   const scaleType      = SCALE_TYPES[scaleTypeIdx]
   const info           = SCALE_INFO[scaleType.name]
-  const diatonicNotes  = scaleType.intervals.map(i => (rootIdx + i) % 12)
-  const positions      = getScalePositions(rootIdx, scaleType.intervals)
+  const { root: rootName, notes: noteNames } = spellScaleOn(rootIdx, scaleType)
+  const positions      = getScalePositions(rootIdx, scaleType)
   const activePosition = positionIdx !== null ? positions[positionIdx] : null
 
   const handleRoot  = (i: number) => { setRootIdx(i); setPositionIdx(null) }
@@ -28,7 +35,9 @@ export default function EscalasPage() {
   const groups = [
     { label: "Diatónicas",    items: SCALE_TYPES.map((s, i) => ({ ...s, idx: i })).filter(s => s.group === "major" || s.group === "minor") },
     { label: "Pentatónicas",  items: SCALE_TYPES.map((s, i) => ({ ...s, idx: i })).filter(s => s.group === "pentatonic") },
+    { label: "Blues",         items: SCALE_TYPES.map((s, i) => ({ ...s, idx: i })).filter(s => s.group === "blues") },
     { label: "Modos griegos", items: SCALE_TYPES.map((s, i) => ({ ...s, idx: i })).filter(s => s.group === "mode") },
+    { label: "Exóticas",      items: SCALE_TYPES.map((s, i) => ({ ...s, idx: i })).filter(s => s.group === "exotic") },
   ]
 
   return (
@@ -38,7 +47,7 @@ export default function EscalasPage() {
         <div style={{ paddingBottom: 18, borderBottom: "1px solid var(--border-1)" }}>
           <div className="mc-eyebrow">Estudio · Escalas</div>
           <h1 className="mc-h1">
-            <span style={{ color: DEGREE_COLORS[0] }}>{NOTE_NAMES[rootIdx]}</span>
+            <span style={{ color: DEGREE_COLORS[0] }}>{rootName}</span>
             <span style={{ color: "rgba(255,255,255,0.95)", fontStyle: "italic" }}> {scaleType.name}</span>
           </h1>
           <p className="mc-lede">{info.description}</p>
@@ -59,10 +68,14 @@ export default function EscalasPage() {
         <div className="mc-section">
           <div className="mc-section-head">
             <span className="mc-eyebrow">Tonalidad</span>
-            <span className="mc-section-hint">12 tonos cromáticos</span>
+            <span className="mc-section-hint" style={{ textTransform: "none" }}>
+              {rootName !== ROOT_NAMES[rootIdx]
+                ? `Se escribe ${rootName}, enarmónico de ${ROOT_NAMES[rootIdx]}: menos alteraciones`
+                : "12 tonos cromáticos"}
+            </span>
           </div>
           <div className="mc-note-row">
-            {NOTE_NAMES.map((n, i) => (
+            {ROOT_NAMES.map((n, i) => (
               <button key={n} onClick={() => handleRoot(i)}
                 className={`mc-note-pill ${rootIdx === i ? "active" : ""}`}>{n}</button>
             ))}
@@ -97,10 +110,10 @@ export default function EscalasPage() {
           <div className="mc-anatomy-item">
             <p className="mc-anatomy-label">Notas</p>
             <div className="mc-anatomy-notes">
-              {diatonicNotes.map((n, i) => (
+              {noteNames.map((n, i) => (
                 <div key={i} className="mc-anatomy-note">
-                  <span className="mc-anatomy-deg" style={{ color: DEGREE_COLORS[i] }}>{DEGREE_LABELS[i] ?? (i + 1)}</span>
-                  <span className="mc-anatomy-noteName">{getNoteName(n)}</span>
+                  <span className="mc-anatomy-deg" style={{ color: degreeColor(scaleType.degrees[i]) }}>{scaleType.degrees[i]}</span>
+                  <span className="mc-anatomy-noteName">{n}</span>
                 </div>
               ))}
             </div>
@@ -108,7 +121,7 @@ export default function EscalasPage() {
           <div className="mc-anatomy-divider" />
           <div className="mc-anatomy-item" style={{ minWidth: 180 }}>
             <p className="mc-anatomy-label">Fórmula interválica</p>
-            <p className="mc-anatomy-intervals">{scaleType.intervals.map(i => INTERVAL_NAMES[i]).join(" · ")}</p>
+            <p className="mc-anatomy-intervals">{scaleType.degrees.map(intervalLabel).join(" · ")}</p>
           </div>
           <div className="mc-anatomy-divider" />
           <div className="mc-anatomy-item">
@@ -122,7 +135,7 @@ export default function EscalasPage() {
           <div className="mc-section-head">
             <div style={{ display: "flex", alignItems: "baseline", gap: 14, flexWrap: "wrap" }}>
               <span className="mc-eyebrow">Mástil · 24 trastes</span>
-              <span className="mc-section-hint">{positionIdx !== null ? positions[positionIdx].label : "Vista completa"}</span>
+              <span className="mc-section-hint">{positionIdx !== null ? `${positions[positionIdx].label} · ${POSITION_SYSTEM[positionSystem(scaleType)]}` : "Vista completa"}</span>
             </div>
             <div className="mc-toolbar">
               <div className="mc-segmented">
@@ -152,6 +165,8 @@ export default function EscalasPage() {
           <Fretboard
             rootIdx={rootIdx}
             intervals={scaleType.intervals}
+            degrees={scaleType.degrees}
+            noteNames={noteNames}
             position={activePosition}
             displayMode={displayMode}
             focusMode={focusMode}
@@ -159,12 +174,12 @@ export default function EscalasPage() {
           />
 
           <div className="mc-legend">
-            {diatonicNotes.map((n, i) => (
+            {noteNames.map((n, i) => (
               <div key={i} className="mc-legend-item">
-                <div className="mc-legend-dot" style={{ background: DEGREE_COLORS[i] }}>
-                  <span>{DEGREE_LABELS[i] ?? (i + 1)}</span>
+                <div className="mc-legend-dot" style={{ background: degreeColor(scaleType.degrees[i]) }}>
+                  <span>{scaleType.degrees[i]}</span>
                 </div>
-                <span className="mc-legend-name">{getNoteName(n)}</span>
+                <span className="mc-legend-name">{n}</span>
               </div>
             ))}
           </div>

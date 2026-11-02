@@ -2,36 +2,17 @@
 
 import { useState, useMemo } from "react"
 import FretboardNeck from "@/components/FretboardNeck"
-import { NOTE_NAMES, GUITAR_TUNING, DEGREE_COLORS } from "@/data/scales"
-
-// ─── Music theory types ──────────────────────────────────────────────────────
-
-type Quality = "major" | "minor" | "dim" | "aug"
-type Inversion = 0 | 1 | 2   // 0=root, 1=1st (3rd in bass), 2=2nd (5th in bass)
-
-interface TriadShape {
-  strings:   [number, number, number]  // string indices low→high pitch
-  frets:     [number, number, number]  // fret on each string
-  notes:     [number, number, number]  // semitone on each string
-  inversion: Inversion
-  id:        string
-}
-
-const QUALITIES: { label: string; value: Quality; intervals: [number, number, number]; symbol: string }[] = [
-  { label: "Mayor",       value: "major", intervals: [0, 4, 7], symbol: ""    },
-  { label: "Menor",       value: "minor", intervals: [0, 3, 7], symbol: "m"   },
-  { label: "Disminuida",  value: "dim",   intervals: [0, 3, 6], symbol: "°"   },
-  { label: "Aumentada",   value: "aug",   intervals: [0, 4, 8], symbol: "+"   },
-]
-
-const STRING_SETS: { label: string; name: string; strings: [number, number, number] }[] = [
-  { label: "e · B · G",  name: "Cuerdas 1–3", strings: [5, 4, 3] },
-  { label: "B · G · D",  name: "Cuerdas 2–4", strings: [4, 3, 2] },
-  { label: "G · D · A",  name: "Cuerdas 3–5", strings: [3, 2, 1] },
-  { label: "D · A · E",  name: "Cuerdas 4–6", strings: [2, 1, 0] },
-]
+import { ROOT_NAMES, DEGREE_COLORS, bestRootName, spellNote } from "@/data/scales"
+import { TRIAD_QUALITIES as QUALITIES, TRIAD_STRING_SETS, findTriadShapes, type TriadQuality as Quality, type TriadShape } from "@/data/chords"
 
 const STRING_LABELS = ["E", "A", "D", "G", "B", "e"]
+
+// De aguda a grave, como se leen en la guitarra
+const STRING_SETS = [...TRIAD_STRING_SETS].map(ss => ({
+  name: ss.name,
+  label: [...ss.strings].reverse().map(s => STRING_LABELS[s]).join(" · "),
+  strings: [...ss.strings].reverse() as [number, number, number],
+}))
 
 const INV_COLORS = [
   DEGREE_COLORS[0],  // root position   → amber
@@ -41,68 +22,14 @@ const INV_COLORS = [
 const INV_LABELS = ["R", "1ª", "2ª"]
 const INV_NAMES  = ["Posición de raíz", "1ª inversión (3ra en el bajo)", "2ª inversión (5ta en el bajo)"]
 
-// ─── Shape finder ────────────────────────────────────────────────────────────
-
-function fretsForNote(target: number, openNote: number): number[] {
-  const frets: number[] = []
-  let f = ((target - openNote) % 12 + 12) % 12
-  while (f <= 22) { frets.push(f); f += 12 }
-  return frets
-}
-
-function findShapes(root: number, intervals: [number, number, number], strings: [number, number, number]): TriadShape[] {
-  // Sort strings by pitch (ascending = lower number = lower pitch)
-  const sorted = [...strings].sort((a, b) => a - b) as [number, number, number]
-  const triadNotes = intervals.map(i => (root + i) % 12) as [number, number, number]
-  const shapes: TriadShape[] = []
-  const seen = new Set<string>()
-
-  // Try all 6 permutations assigning [root, 3rd, 5th] to [s0, s1, s2]
-  const perms: [number, number, number][] = [
-    [0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]
-  ]
-
-  for (const perm of perms) {
-    const notePerString = perm.map(p => triadNotes[p]) as [number, number, number]
-    const fretsPerString = sorted.map((s, i) => fretsForNote(notePerString[i], GUITAR_TUNING[s]))
-
-    for (const f0 of fretsPerString[0]) {
-      for (const f1 of fretsPerString[1]) {
-        for (const f2 of fretsPerString[2]) {
-          const mn = Math.min(f0, f1, f2)
-          const mx = Math.max(f0, f1, f2)
-          if (mx - mn > 4) continue
-
-          const id = `${f0}-${f1}-${f2}`
-          if (seen.has(id)) continue
-          seen.add(id)
-
-          // Inversion = what interval is on the bass string (sorted[0] = lowest pitch)
-          const inversion = perm[0] as Inversion
-
-          shapes.push({
-            strings: sorted,
-            frets: [f0, f1, f2],
-            notes: notePerString,
-            inversion,
-            id,
-          })
-        }
-      }
-    }
-  }
-
-  return shapes.sort((a, b) => Math.min(...a.frets) - Math.min(...b.frets))
-}
-
 // ─── Triad Neck SVG ──────────────────────────────────────────────────────────
 
 const R = 12.5
 
-function TriadNeck({ shapes, strings, root }: {
+function TriadNeck({ shapes, strings, names }: {
   shapes: TriadShape[]
   strings: [number, number, number]
-  root: number
+  names: [string, string, string]   // fundamental, 3ª, 5ª ya deletreadas
 }) {
   return (
     <FretboardNeck numFrets={22} activeStrings={new Set(strings)}>
@@ -126,7 +53,8 @@ function TriadNeck({ shapes, strings, root }: {
             {sorted.map((s, i) => {
               const x = xs[i]
               const y = ys[i]
-              const isRoot = shape.notes[i] === (root % 12)
+              const isRoot = shape.tones[i] === 0
+              const name   = names[shape.tones[i]]
               return (
                 <g key={s}>
                   {isRoot && (
@@ -135,10 +63,10 @@ function TriadNeck({ shapes, strings, root }: {
                   )}
                   <circle cx={x} cy={y} r={R} fill={color} filter={`url(#${noteShadow})`} />
                   <text x={x} y={y + 0.5} textAnchor="middle" dominantBaseline="middle"
-                    fontSize={NOTE_NAMES[shape.notes[i]].length > 1 ? 9 : 10.5}
+                    fontSize={name.length > 2 ? 8 : name.length > 1 ? 9 : 10.5}
                     fontWeight="700" fill="#0a0806"
                     style={{ fontFamily: "var(--font-mono)", pointerEvents: "none", userSelect: "none" }}>
-                    {NOTE_NAMES[shape.notes[i]]}
+                    {name}
                   </text>
                 </g>
               )
@@ -167,12 +95,13 @@ export default function TriadasPage() {
   const qDef      = QUALITIES.find(q => q.value === quality)!
   const stringSet = STRING_SETS[setIdx]
   const shapes    = useMemo(
-    () => findShapes(rootIdx, qDef.intervals, stringSet.strings),
-    [rootIdx, quality, setIdx]
+    () => findTriadShapes(rootIdx, qDef.intervals, stringSet.strings),
+    [rootIdx, qDef, stringSet]
   )
 
-  const rootNote  = NOTE_NAMES[rootIdx]
-  const chordName = `${rootNote}${qDef.symbol}`
+  // Nombre con menos alteraciones (Ab menor → G#m) y cada nota con la letra de su grado (C° = C Eb Gb)
+  const rootNote = bestRootName(rootIdx, qDef.degrees)
+  const names    = qDef.degrees.map(d => spellNote(rootNote, d)) as [string, string, string]
 
   return (
     <div className="flex flex-col gap-8">
@@ -191,7 +120,9 @@ export default function TriadasPage() {
             Todas las posiciones e inversiones de la tríada en el mástil.
           </p>
           <div className="mc-meta-row">
-            <span className="mc-mono-tag">{qDef.intervals.join(" · ")} semitonos</span>
+            <span className="mc-mono-tag" style={{ textTransform: "none" }}>{names.join(" · ")}</span>
+            <span className="mc-meta-sep">·</span>
+            <span className="mc-meta-text">{qDef.intervals.join(" · ")} semitonos</span>
             <span className="mc-meta-sep">·</span>
             <span className="mc-meta-text">{shapes.length} posiciones en {stringSet.name}</span>
           </div>
@@ -202,9 +133,12 @@ export default function TriadasPage() {
       <div className="mc-section">
         <div className="mc-section-head">
           <span className="mc-eyebrow">Nota raíz</span>
+          {rootNote !== ROOT_NAMES[rootIdx] && (
+            <span className="mc-section-hint" style={{ textTransform: "none" }}>Se escribe {rootNote}{qDef.symbol}, enarmónico de {ROOT_NAMES[rootIdx]}{qDef.symbol}: menos alteraciones</span>
+          )}
         </div>
         <div className="mc-note-row">
-          {NOTE_NAMES.map((n, i) => (
+          {ROOT_NAMES.map((n, i) => (
             <button key={n} onClick={() => setRootIdx(i)}
               className={`mc-note-pill ${rootIdx === i ? "active" : ""}`}>
               {n}
@@ -225,7 +159,7 @@ export default function TriadasPage() {
               style={{ minWidth: 130 }}>
               <span className="mc-chord-type-label">{q.label}</span>
               <span className="mc-chord-type-formula">
-                {q.intervals.map(i => i === 0 ? "R" : `+${i}`).join(" · ")}
+                {q.degrees.join(" · ")}
               </span>
             </button>
           ))}
@@ -236,19 +170,20 @@ export default function TriadasPage() {
           <div className="mc-info-card mc-info-card-quiet" style={{ marginTop: 12 }}>
             <p className="mc-info-label">Tríada simétrica</p>
             <p style={{ fontSize: 12.5, color: "rgba(255,255,255,0.673)", lineHeight: 1.6, marginTop: 6 }}>
-              La tríada aumentada está formada por <strong style={{ color: "rgba(255,255,255,0.86)" }}>3 terceras mayores iguales</strong> (4+4+4 semitonos).
-              Esto hace que <strong style={{ color: "rgba(255,255,255,0.86)" }}>C+, E+ y Ab+</strong> contengan exactamente las mismas notas.
-              Todas sus inversiones tienen la misma forma geométrica en el mástil — solo cambia el traste de inicio.
+              La tríada aumentada son <strong style={{ color: "rgba(255,255,255,0.86)" }}>dos terceras mayores apiladas</strong> (4+4 semitonos), y de la 5ª aumentada
+              a la octava hay otra 3ª mayor: divide la octava en tres partes iguales. Por eso <strong style={{ color: "rgba(255,255,255,0.86)" }}>C+, E+ y Ab+</strong> suenan
+              las mismas notas (escritas distinto: C E G#, E G# B#, Ab C E) y, en cada grupo de cuerdas, sus inversiones tienen la misma forma: solo cambia el traste.
             </p>
           </div>
         )}
         {quality === "dim" && (
           <div className="mc-info-card mc-info-card-quiet" style={{ marginTop: 12 }}>
-            <p className="mc-info-label">Tríada simétrica</p>
+            <p className="mc-info-label">Dos terceras menores</p>
             <p style={{ fontSize: 12.5, color: "rgba(255,255,255,0.673)", lineHeight: 1.6, marginTop: 6 }}>
-              La tríada disminuida está formada por <strong style={{ color: "rgba(255,255,255,0.86)" }}>2 terceras menores apiladas</strong> (3+3 semitonos).
-              Esto hace que <strong style={{ color: "rgba(255,255,255,0.86)" }}>C°, Eb° y F#°</strong> contengan las mismas notas.
-              La nota raíz que elijas determina cuál es la inversión, pero los shapes en el mástil se repiten cada 3 trastes.
+              La tríada disminuida son <strong style={{ color: "rgba(255,255,255,0.86)" }}>dos terceras menores apiladas</strong> (3+3 semitonos): 1 · b3 · b5.
+              No es simétrica: de la b5 a la octava hay 6 semitonos, así que <strong style={{ color: "rgba(255,255,255,0.86)" }}>C° = C Eb Gb</strong> y Eb° = Eb Gb Bbb son acordes distintos.
+              Si le sumas otra 3ª menor obtienes el <strong style={{ color: "rgba(255,255,255,0.86)" }}>acorde de 7ª disminuida</strong> (C°7 = C Eb Gb Bbb): ese sí divide la octava
+              en cuatro partes iguales y se repite cada 3 trastes.
             </p>
           </div>
         )}
@@ -278,7 +213,7 @@ export default function TriadasPage() {
           <span className="mc-section-hint">{shapes.length} formas</span>
         </div>
 
-        <TriadNeck shapes={shapes} strings={stringSet.strings} root={rootIdx} />
+        <TriadNeck shapes={shapes} strings={stringSet.strings} names={names} />
 
         {/* Inversion legend */}
         <div style={{ display: "flex", gap: 20, marginTop: 16, flexWrap: "wrap" }}>
@@ -311,9 +246,9 @@ export default function TriadasPage() {
             <thead>
               <tr>
                 <th>Inversión</th>
-                <th>{STRING_LABELS[stringSet.strings[2]]} (1ra)</th>
-                <th>{STRING_LABELS[stringSet.strings[1]]} (2da)</th>
-                <th>{STRING_LABELS[stringSet.strings[0]]} (3ra)</th>
+                {[...stringSet.strings].sort((a, b) => b - a).map(str => (
+                  <th key={str} style={{ textTransform: "none" }}>{STRING_LABELS[str]} ({6 - str}ª)</th>
+                ))}
                 <th>Notas</th>
                 <th>Posición</th>
               </tr>
@@ -343,13 +278,13 @@ export default function TriadasPage() {
                           {fret(str)}
                         </span>
                         <span style={{ color: "rgba(255,255,255,0.505)", fontSize: 11, marginLeft: 6 }}>
-                          {NOTE_NAMES[s.notes[sorted.indexOf(str)]]}
+                          {names[s.tones[sorted.indexOf(str)]]}
                         </span>
                       </td>
                     ))}
                     <td>
                       <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "rgba(255,255,255,0.74)" }}>
-                        {[...new Set(s.notes.map(n => NOTE_NAMES[n]))].join(" · ")}
+                        {s.tones.map(t => names[t]).join(" · ")}
                       </span>
                     </td>
                     <td>
