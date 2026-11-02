@@ -18,7 +18,7 @@ test("Material: ordenar por fecha", async ({ page }) => {
   await page.goto("/material", { waitUntil: "networkidle" })
   const titles = () => page.locator("button:has(img) p").evaluateAll(ps => ps.filter((_, i) => i % 2 === 0).map(p => p.textContent ?? ""))
   // Por defecto: lo más reciente primero
-  expect((await titles())[0]).toContain("Tapping 1")
+  expect((await titles()).slice(0, 3)).toEqual(["Transposición y transporte en guitarra", "Movimientos Armónicos pt.2 – Transportación de acordes", "Tapping 1 – Tapping Shredmaster Class"])
   await page.getByRole("button", { name: "Más antiguas" }).click()
   expect((await titles())[0]).toContain("Sweep Picking")
   // Funciona junto con el filtro por tema
@@ -27,4 +27,16 @@ test("Material: ordenar por fecha", async ({ page }) => {
   const tecnica = await titles()
   expect(tecnica[0]).toContain("Tapping 1")
   expect(tecnica.length).toBe(2)
+})
+
+test("Material: clases de Armonía con su PDF original", async ({ page, request }) => {
+  await page.goto("/material", { waitUntil: "networkidle" })
+  await page.getByRole("button", { name: "ARMONÍA", exact: true }).click()
+  const cards = page.locator("button:has(img)")
+  await expect(cards).toHaveCount(2)
+  await cards.first().click()
+  const pdf = page.getByRole("link", { name: "Abrir el PDF original" })
+  await expect(pdf).toHaveAttribute("href", "/clases/transposicion-guitarra.pdf")
+  for (const f of ["transposicion-guitarra.pdf", "transposicion-guitarra-9.jpg", "movimientos-armonicos-pt2.pdf", "movimientos-armonicos-pt2.jpg"])
+    expect((await request.get(`/clases/${f}`)).status(), f).toBe(200)
 })

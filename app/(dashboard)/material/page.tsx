@@ -105,6 +105,25 @@ const TEMAS: TemaArea[] = [
     ],
   },
   {
+    id: "armonia", area: "Armonía", color: "#a3e635",
+    entries: [
+      {
+        fecha: "2026-11-01", fechaDisplay: "1 Nov 2026", areaId: "armonia",
+        titulo: "Transposición y transporte en guitarra",
+        descripcion: "Presentación de Movimientos Armónicos pt.2. Los 3 niveles de la transposición: armónica (C–Am–Dm–G7 un tono arriba = D–Bm–Em–A7), melódica (el mismo patrón 2 trastes adelante) y en el arreglo (cambiar de octava). El capo: formas de G con capo 2 = La mayor; formas de C con capo 3 = Eb mayor. Método manual vs. capo para covers y protocolo paso a paso.",
+        archivos: Array.from({ length: 9 }, (_, i) => `transposicion-guitarra-${i + 1}.jpg`),
+        pdf: "transposicion-guitarra.pdf",
+      },
+      {
+        fecha: "2026-10-19", fechaDisplay: "19 Oct 2026", areaId: "armonia",
+        titulo: "Movimientos Armónicos pt.2 – Transportación de acordes",
+        descripcion: "Transportar es llevar una progresión, melodía o arreglo a otra tonalidad conservando sus funciones (T, SD, D). En Do: Dm–F–G–Em (ii–IV–V–iii) → en Si: C#m–E–F#–D#m. «Is This Love» (Whitesnake), en Sol: |Bm7|Bm7–Cmaj7| … |Em–D–C–G|Fmaj7#11–F|, el F es intercambio modal (en Sol la 7ª es F#). En Si: |D#m7|D#m7–Emaj7| … |G#m–F#–E–B|Amaj7#11–A|.",
+        archivos: ["movimientos-armonicos-pt2.jpg"],
+        pdf: "movimientos-armonicos-pt2.pdf",
+      },
+    ],
+  },
+  {
     id: "modos", area: "Modos Griegos", color: DEGREE_COLORS[1],
     entries: [
       {
