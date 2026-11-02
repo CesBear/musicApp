@@ -1,17 +1,18 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import Staff, { type StaffItem } from "@/components/Staff"
 import FretboardNeck from "@/components/FretboardNeck"
 import { playGuitarString } from "@/lib/audio"
 import { GUITAR_TUNING_MIDI } from "@/data/scales"
 import {
   LESSONS, MODES, LEVELS, FIGURES, SOLFEGE, LETTERS,
-  n, midiOf, noteName, staffPos, placeName, makeQuestion, judgeGuitarAnswer, guitarSpots,
+  n, midiOf, noteName, staffPos, placeName, makeQuestion, judgeGuitarAnswer, guitarSpots, levelDesc,
   type Mode, type Question, type Acc, type Lesson,
 } from "@/data/solfeo"
 
 type NameSystem = "solfege" | "letters"
+const NAME_SYSTEMS = ["solfege", "letters"] as const
 const TONE: Record<"a" | "b" | "c", string> = {
   a: "oklch(0.80 0.15 70)",
   b: "oklch(0.78 0.12 240)",
@@ -25,6 +26,20 @@ function loadPref<T extends string>(key: string, fallback: T, allowed: readonly 
   try { const v = localStorage.getItem(key) as T | null; return v && allowed.includes(v) ? v : fallback } catch { return fallback }
 }
 function savePref(key: string, v: string) { try { localStorage.setItem(key, v) } catch { /**/ } }
+
+// Preferencia guardada en localStorage sin romper la hidratación: el servidor no la conoce,
+// así que al hidratar vale `fallback` y justo después React aplica la guardada. Leerla
+// durante el primer render (como antes) pintaba «C» donde el servidor había pintado «Do».
+const prefListeners = new Set<() => void>()
+const subscribePrefs = (cb: () => void) => {
+  prefListeners.add(cb); window.addEventListener("storage", cb)
+  return () => { prefListeners.delete(cb); window.removeEventListener("storage", cb) }
+}
+function usePref<T extends string>(key: string, fallback: T, allowed: readonly T[]): [T, (v: T) => void] {
+  const value = useSyncExternalStore(subscribePrefs, () => loadPref(key, fallback, allowed), () => fallback)
+  const set = useCallback((v: T) => { savePref(key, v); prefListeners.forEach(l => l()) }, [key])
+  return [value, set]
+}
 const nowMs = () => Date.now()
 
 function playWritten(q: Question, mode: Mode) {
@@ -52,9 +67,9 @@ function FiguresTable() {
           <span className="sf-glyph sf-glyph-rest">{f.rest}</span>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 14.5, color: "var(--text-1)", fontWeight: 600 }}>{f.name}</div>
-            <div style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--text-2)" }}>{f.beats} {f.beats === "1" ? "pulso" : "pulsos"}</div>
+            <div style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--text-2)" }}>{f.beats}</div>
           </div>
-          <button className="mc-btn-ghost" style={{ marginLeft: "auto", padding: "6px 12px" }} onClick={() => play(f.dur)}>▶ Compás</button>
+          <button className="mc-btn-ghost" style={{ marginLeft: "auto", padding: "6px 12px", whiteSpace: "nowrap", flexShrink: 0 }} onClick={() => play(f.dur)}>▶ Compás</button>
         </div>
       ))}
     </div>
@@ -64,7 +79,8 @@ function FiguresTable() {
 function LessonCard({ lesson, index, system }: { lesson: Lesson; index: number; system: NameSystem }) {
   const items: StaffItem[] = (lesson.staff?.notes ?? []).map(ln => {
     const note = n(ln.note)
-    return { note, clef: ln.clef, color: TONE[ln.tone ?? "a"], label: ln.label ?? noteName(note, system), stem: false }
+    // El nombre sale del sistema elegido (Do Re Mi o letras); el becuadro se nombra explícito
+    return { note, clef: ln.clef, color: TONE[ln.tone ?? "a"], label: ln.label ?? noteName(note, system) + (ln.natural ? "♮" : ""), stem: false, natural: ln.natural }
   })
   return (
     <article className="sf-lesson">
@@ -75,8 +91,8 @@ function LessonCard({ lesson, index, system }: { lesson: Lesson; index: number; 
       {lesson.body.map((p, i) => <p key={i} style={{ margin: 0, fontSize: 14.5, lineHeight: 1.65, color: "var(--text-1)" }}>{p}</p>)}
       {lesson.staff && (
         <div className="sf-staff-box">
-          <Staff clef={lesson.staff.clef} items={items} numbering={lesson.staff.numbering} spacing={52}
-            minWidth={lesson.staff.numbering ? 460 : 0} />
+          <Staff clef={lesson.staff.clef} items={items} numbering={lesson.staff.numbering} spacing={lesson.staff.numbering ? 96 : 52}
+            gap={lesson.staff.numbering ? 18 : 12} minWidth={lesson.staff.numbering ? 460 : 0} />
         </div>
       )}
       {lesson.figures && <FiguresTable />}
@@ -206,10 +222,10 @@ function Practice({ system }: { system: NameSystem }) {
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
         <div className="mm-seg" role="group" aria-label="Nivel">
           {LEVELS.map(l => (
-            <button key={l.id} data-on={level === l.id || undefined} onClick={() => switchTo(mode, l.id)} title={l.desc}>{l.label}</button>
+            <button key={l.id} data-on={level === l.id || undefined} onClick={() => switchTo(mode, l.id)} title={levelDesc(mode, l.id)}>{l.label}</button>
           ))}
         </div>
-        <span style={{ fontSize: 13, color: "var(--text-2)" }}>{LEVELS.find(l => l.id === level)?.desc}</span>
+        <span style={{ fontSize: 13, color: "var(--text-2)" }}>{levelDesc(mode, level)}</span>
         <button className="mc-btn-ghost" style={{ marginLeft: "auto" }} onClick={() => setSound(v => !v)}>
           {sound ? "🔊 Sonido" : "🔇 Sin sonido"}
         </button>
@@ -231,7 +247,7 @@ function Practice({ system }: { system: NameSystem }) {
 
         {challengeResult !== null && challengeEnd === null && (
           <div className="mm-goal"><span className="mm-goal-label">Desafío</span>
-            <span>{challengeResult} notas correctas en {CHALLENGE_SECS} segundos. {challengeResult >= 30 ? "¡Lectura fluida!" : challengeResult >= 15 ? "Muy bien, ya lees con soltura." : "Sigue practicando: la meta es 20."}</span>
+            <span>{challengeResult} notas correctas en {CHALLENGE_SECS} segundos. {challengeResult >= 30 ? "¡Lectura fluida!" : challengeResult >= 20 ? "Meta cumplida: ya lees con soltura." : "Sigue practicando: la meta es 20."}</span>
           </div>
         )}
 
@@ -255,8 +271,8 @@ function Practice({ system }: { system: NameSystem }) {
                   {feedback && correctSpots.map(({ s, f }) => (
                     <g key={`ok-${s}-${f}`} style={{ pointerEvents: "none" }}>
                       <circle cx={noteX(f)} cy={sy(s)} r={13} fill={OK} filter={`url(#${noteShadow})`} />
-                      <text x={noteX(f)} y={sy(s) + 0.5} textAnchor="middle" dominantBaseline="middle" fontSize={9.5} fontWeight={700}
-                        fill="#0a0a08" style={{ fontFamily: "var(--font-mono)" }}>{noteName(q.note, "letters")}</text>
+                      <text x={noteX(f)} y={sy(s) + 0.5} textAnchor="middle" dominantBaseline="middle" fontSize={noteName(q.note, system).length > 3 ? 8 : 9.5} fontWeight={700}
+                        fill="#0a0a08" style={{ fontFamily: "var(--font-mono)" }}>{noteName(q.note, system)}</text>
                     </g>
                   ))}
                   {clicked && feedback && !feedback.ok && (
@@ -318,14 +334,7 @@ function Practice({ system }: { system: NameSystem }) {
 
 export default function SolfeoPage() {
   const [tab, setTab] = useState<"aprender" | "practicar">("aprender")
-  const [system, setSystem] = useState<NameSystem>("solfege")
-  const [prefLoaded, setPrefLoaded] = useState(false)
-  if (!prefLoaded && typeof window !== "undefined") {
-    setPrefLoaded(true)
-    setSystem(loadPref("mm-solfeo-names", "solfege", ["solfege", "letters"] as const))
-  }
-
-  const changeSystem = (v: NameSystem) => { setSystem(v); savePref("mm-solfeo-names", v) }
+  const [system, changeSystem] = usePref<NameSystem>("mm-solfeo-names", "solfege", NAME_SYSTEMS)
 
   return (
     <div className="flex flex-col gap-8" style={{ maxWidth: 900, margin: "0 auto" }}>

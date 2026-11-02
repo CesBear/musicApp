@@ -1497,12 +1497,14 @@ body::before {
 }
 
 /* ─── Solfeo (sf-*) ────────────────────────────────────────────── */
+/* Noto Music de respaldo: Geist no tiene ♭ ni ♮ y la fuente del sistema los separa con aire («Sol ♭») */
+.sf-lesson, .sf-quiz { font-family: var(--font-sans), var(--font-music), sans-serif; }
 .sf-lesson {
   display: flex; flex-direction: column; gap: 12px;
   padding: 20px 22px; border-radius: 14px; background: var(--surface-1); border: 1px solid var(--border-1);
 }
 .sf-staff-box { padding: 6px 4px; border-radius: 10px; background: var(--bg-1); border: 1px solid var(--border-1); overflow-x: auto; }
-.sf-figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.sf-figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
 .sf-figure {
   display: flex; align-items: center; gap: 14px;
   padding: 10px 14px; border-radius: 10px; background: var(--bg-1); border: 1px solid var(--border-1);

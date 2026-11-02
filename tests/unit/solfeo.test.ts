@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { n, staffPos, fromPos, midiOf, placeName, makeQuestion, guitarSpots, judgeGuitarAnswer, LESSONS, MODES, type Mode } from "@/data/solfeo"
+import { n, staffPos, fromPos, midiOf, placeName, makeQuestion, guitarSpots, judgeGuitarAnswer, levelDesc, range, LESSONS, MODES, FIGURES, SOLFEGE, type Mode } from "@/data/solfeo"
 
 describe("pentagrama", () => {
   it("anclas de la clave de sol", () => {
@@ -93,5 +93,38 @@ describe("respuestas en el mástil (modo guitarra)", () => {
   })
   it("las cuerdas al aire se nombran «al aire»", () => {
     expect(judgeGuitarAnswer(n("E3"), 0, 0, "solfege").text).toBe("Mi2 en la 6ª al aire")
+  })
+})
+
+describe("textos de las lecciones y los niveles", () => {
+  it("la descripción de cada nivel coincide con su rango real", () => {
+    for (const m of MODES) for (const level of [1, 2, 3] as const) {
+      const [lo, hi] = range(m.id, level)
+      const d = levelDesc(m.id, level)
+      if (lo < 0 || hi > 8) expect(d, `${m.id} nivel ${level}: ${d}`).not.toMatch(/Solo dentro del pentagrama/)
+    }
+    expect(levelDesc("guitar", 1)).toContain("6ª al aire")
+  })
+  it("ninguna etiqueta fija es un nombre de nota (el nombre sigue a Do Re Mi / C D E)", () => {
+    const noteName = new RegExp(`^(${SOLFEGE.join("|")}|[A-G])[♯♭♮#b]?$`)
+    for (const l of LESSONS) for (const x of l.staff?.notes ?? []) if (x.label) expect(x.label, `${l.id}: ${x.label}`).not.toMatch(noteName)
+  })
+  it("las anclas de la lección 5 están donde dice el texto", () => {
+    const tip = LESSONS.find(l => l.id === "adicionales")!.tip!
+    expect(tip).toContain("La (en la 2ª)")
+    expect(placeName(staffPos(n("A3"), "treble"))).toBe("2ª línea adicional abajo")
+    expect(tip).toContain("Mi (debajo de la 3ª)")
+    expect(placeName(staffPos(n("E3"), "treble"))).toBe("debajo de la 3ª línea adicional")
+    expect(guitarSpots(n("A3"))).toContainEqual({ string: 1, fret: 0 })   // La escrito = 5ª al aire
+    expect(guitarSpots(n("E3"))).toContainEqual({ string: 0, fret: 0 })   // Mi escrito = 6ª al aire
+  })
+  it("la lección de alteraciones muestra el becuadro cancelando el bemol en el mismo compás", () => {
+    const notes = LESSONS.find(l => l.id === "alteraciones")!.staff!.notes
+    const flat = notes.findIndex(x => x.note === "Bb4")
+    expect(notes[flat + 1]).toMatchObject({ note: "B4", natural: true })
+  })
+  it("figuras: cada una dura la mitad que la anterior y el texto concuerda", () => {
+    for (let i = 1; i < FIGURES.length; i++) expect(FIGURES[i].dur).toBe(FIGURES[i - 1].dur / 2)
+    expect(FIGURES.map(f => f.beats)).toEqual(["4 pulsos", "2 pulsos", "1 pulso", "½ pulso", "¼ de pulso"])
   })
 })

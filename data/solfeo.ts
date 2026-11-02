@@ -116,13 +116,22 @@ export const LEVELS: { id: 1 | 2 | 3; label: string; desc: string }[] = [
   { id: 3, label: "Nivel 3", desc: "Con sostenidos y bemoles" },
 ]
 
+// En la guitarra el nivel 1 ya trae líneas adicionales abajo: la 6ª y la 5ª al aire se escriben ahí
+const GUITAR_LEVEL_DESC: Record<1 | 2 | 3, string> = {
+  1: "Del Mi de la 6ª al aire al Fa de la 5ª línea",
+  2: "Hasta 2 líneas adicionales arriba",
+  3: "Con sostenidos y bemoles",
+}
+export const levelDesc = (mode: Mode, level: 1 | 2 | 3) =>
+  mode === "guitar" ? GUITAR_LEVEL_DESC[level] : LEVELS.find(l => l.id === level)!.desc
+
 export interface Question {
   note: Note
   clef: Clef
 }
 
 // Rango de posiciones por modo y nivel ([min, max] en el pentagrama de la clave)
-function range(mode: Mode, level: 1 | 2 | 3): [number, number] {
+export function range(mode: Mode, level: 1 | 2 | 3): [number, number] {
   if (mode === "guitar") return level === 1 ? [-7, 8] : [-7, 12]     // Mi3 escrito (6ª al aire) en adelante
   if (level === 1) return [0, 8]
   if (level === 2) return [-4, 12]
@@ -153,7 +162,9 @@ export function makeQuestion(mode: Mode, level: 1 | 2 | 3, prev?: Question): Que
 
 // ─── Lecciones ────────────────────────────────────────────────────────────────
 
-export interface LessonNote { note: string; label?: string; tone?: "a" | "b" | "c" }
+// label: solo para lo que no es el nombre de la nota (cuerdas, «en línea»…); el nombre lo pone
+// la página en Do Re Mi o en letras, según elija el alumno
+export interface LessonNote { note: string; label?: string; tone?: "a" | "b" | "c"; natural?: boolean }
 
 export interface Lesson {
   id: string
@@ -172,7 +183,7 @@ export const LESSONS: Lesson[] = [
       "Cada nota va en una línea (la línea la atraviesa por el centro) o en un espacio (queda entre dos líneas). Cuanto más arriba está, más aguda suena.",
     ],
     tip: "Línea, espacio, línea, espacio: cada paso hacia arriba es la nota siguiente (Do, Re, Mi…).",
-    staff: { clef: "none", numbering: true, notes: [] },
+    staff: { clef: "none", numbering: true, notes: [{ note: "G4", label: "en línea", tone: "a" }, { note: "C5", label: "en espacio", tone: "b" }] },
   },
   {
     id: "notas", title: "Los nombres de las notas",
@@ -219,7 +230,7 @@ export const LESSONS: Lesson[] = [
       "Cuando una nota no cabe en el pentagrama se agregan líneas cortas arriba o abajo: las líneas adicionales. Siguen la misma lógica de línea, espacio, línea…",
       "El Do central (en verde) está una línea adicional debajo de la clave de sol y una arriba de la clave de fa: es la misma nota escrita en los dos pentagramas. Por eso las dos claves forman juntas el gran pentagrama.",
     ],
-    tip: "Ancla para leer rápido: Do central (1 línea adicional), La debajo de la clave de sol (2 líneas), Mi de la 6ª cuerda (debajo de 3 líneas).",
+    tip: "Anclas debajo de la clave de sol: Do central (1 línea adicional), La (en la 2ª) y Mi (debajo de la 3ª). En la guitarra, ese La y ese Mi son la 5ª y la 6ª al aire.",
     staff: {
       clef: "grand",
       notes: [
@@ -243,15 +254,15 @@ export const LESSONS: Lesson[] = [
     id: "alteraciones", title: "Sostenidos, bemoles y becuadro",
     body: [
       "El sostenido (♯) sube la nota un semitono (un traste). El bemol (♭) la baja un semitono. El becuadro (♮) cancela la alteración y vuelve a la nota natural.",
-      "Una alteración escrita junto a la nota vale hasta el final del compás. Las que van al inicio, junto a la clave (la armadura), valen para toda la pieza.",
+      "Una alteración escrita junto a la nota vale para esa nota, en esa misma línea o espacio, hasta el final del compás. Las que van al inicio, junto a la clave (la armadura), valen para toda la pieza y en todas las octavas.",
     ],
     tip: "Fa♯ y Sol♭ suenan igual (son enarmónicos): se escriben distinto según la tonalidad.",
     staff: {
       clef: "treble",
       notes: [
-        { note: "F4", label: "Fa", tone: "a" }, { note: "F#4", label: "Fa♯", tone: "b" },
-        { note: "B4", label: "Si", tone: "a" }, { note: "Bb4", label: "Si♭", tone: "b" },
-        { note: "C5", label: "Do", tone: "a" }, { note: "C#5", label: "Do♯", tone: "b" },
+        { note: "F4", tone: "a" }, { note: "F#4", tone: "b" },
+        { note: "B4", tone: "a" }, { note: "Bb4", tone: "b" }, { note: "B4", tone: "c", natural: true },
+        { note: "C5", tone: "a" }, { note: "C#5", tone: "b" },
       ],
     },
   },
@@ -273,9 +284,9 @@ export const LESSONS: Lesson[] = [
 ]
 
 export const FIGURES: { name: string; beats: string; note: string; rest: string; dur: number }[] = [
-  { name: "Redonda",     beats: "4",   note: "\u{1D15D}", rest: "\u{1D13B}", dur: 4 },
-  { name: "Blanca",      beats: "2",   note: "\u{1D15E}", rest: "\u{1D13C}", dur: 2 },
-  { name: "Negra",       beats: "1",   note: "\u{1D15F}", rest: "\u{1D13D}", dur: 1 },
-  { name: "Corchea",     beats: "½",   note: "\u{1D160}", rest: "\u{1D13E}", dur: 0.5 },
-  { name: "Semicorchea", beats: "¼",   note: "\u{1D161}", rest: "\u{1D13F}", dur: 0.25 },
+  { name: "Redonda",     beats: "4 pulsos",   note: "\u{1D15D}", rest: "\u{1D13B}", dur: 4 },
+  { name: "Blanca",      beats: "2 pulsos",   note: "\u{1D15E}", rest: "\u{1D13C}", dur: 2 },
+  { name: "Negra",       beats: "1 pulso",    note: "\u{1D15F}", rest: "\u{1D13D}", dur: 1 },
+  { name: "Corchea",     beats: "½ pulso",    note: "\u{1D160}", rest: "\u{1D13E}", dur: 0.5 },
+  { name: "Semicorchea", beats: "¼ de pulso", note: "\u{1D161}", rest: "\u{1D13F}", dur: 0.25 },
 ]
