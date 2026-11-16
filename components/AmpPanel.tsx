@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react"
 import {
-  AMP_PRESETS, getAmpSettings, setAmpSettings, selectAmpPreset, subscribeAmp,
+  AMP_PRESETS, AMP_RANGES, getAmpSettings, setAmpSettings, selectAmpPreset, subscribeAmp,
   type AmpPresetId, type AmpSettings,
 } from "@/lib/ampSettings"
 import { playChord } from "@/lib/audio"
@@ -11,14 +11,14 @@ import { playChord } from "@/lib/audio"
 // oyen al instante en toda la app y quedan guardados en el navegador.
 
 const SERVER: AmpSettings = AMP_PRESETS.limpio.settings
-const KNOBS: { key: keyof AmpSettings; label: string; min: number; max: number; step: number; fmt: (v: number) => string }[] = [
-  { key: "drive",  label: "Ganancia", min: 0,   max: 1,  step: 0.01, fmt: v => `${Math.round(v * 10)}` },
-  { key: "bass",   label: "Graves",   min: -12, max: 12, step: 1,    fmt: v => `${v > 0 ? "+" : ""}${v}` },
-  { key: "mid",    label: "Medios",   min: -12, max: 12, step: 1,    fmt: v => `${v > 0 ? "+" : ""}${v}` },
-  { key: "treble", label: "Agudos",   min: -12, max: 12, step: 1,    fmt: v => `${v > 0 ? "+" : ""}${v}` },
-  { key: "chorus", label: "Chorus",   min: 0,   max: 1,  step: 0.01, fmt: v => `${Math.round(v * 10)}` },
-  { key: "delay",  label: "Delay",    min: 0,   max: 1,  step: 0.01, fmt: v => `${Math.round(v * 10)}` },
-  { key: "reverb", label: "Reverb",   min: 0,   max: 1,  step: 0.01, fmt: v => `${Math.round(v * 10)}` },
+const KNOBS: { key: keyof typeof AMP_RANGES; label: string; step: number; fmt: (v: number) => string }[] = [
+  { key: "drive",  label: "Ganancia", step: 0.01, fmt: v => `${Math.round(v * 10)}` },
+  { key: "bass",   label: "Graves",   step: 1,    fmt: v => `${v > 0 ? "+" : ""}${v}` },
+  { key: "mid",    label: "Medios",   step: 1,    fmt: v => `${v > 0 ? "+" : ""}${v}` },
+  { key: "treble", label: "Agudos",   step: 1,    fmt: v => `${v > 0 ? "+" : ""}${v}` },
+  { key: "chorus", label: "Chorus",   step: 0.01, fmt: v => `${Math.round(v * 10)}` },
+  { key: "delay",  label: "Delay",    step: 0.01, fmt: v => `${Math.round(v * 10)}` },
+  { key: "reverb", label: "Reverb",   step: 0.01, fmt: v => `${Math.round(v * 10)}` },
 ]
 
 export default function AmpPanel() {
@@ -51,9 +51,9 @@ export default function AmpPanel() {
             return (
               <label key={k.key} className="mm-amp-knob" style={{ opacity: disabled ? 0.4 : 1 }}>
                 <span>{k.label}</span>
-                <input type="range" className="mc-slider" min={k.min} max={k.max} step={k.step} disabled={disabled}
-                  value={s[k.key] as number} onChange={e => setAmpSettings({ [k.key]: Number(e.target.value) })} />
-                <span className="mm-amp-val">{k.fmt(s[k.key] as number)}</span>
+                <input type="range" className="mc-slider" min={AMP_RANGES[k.key][0]} max={AMP_RANGES[k.key][1]} step={k.step} disabled={disabled}
+                  value={s[k.key]} onChange={e => setAmpSettings({ [k.key]: Number(e.target.value) })} />
+                <span className="mm-amp-val">{k.fmt(s[k.key])}</span>
               </label>
             )
           })}

@@ -1,11 +1,10 @@
 "use client"
 
 import { useState, useRef, useEffect, useCallback } from "react"
-import { playMetronomeClick, getAudioTime, getVisualLatencyMs } from "@/lib/audio"
-import { playStroke, progressionOf, chordAt } from "@/lib/rhythmAudio"
+import { playMetronomeClick, getAudioTime, getVisualLatencyMs, playChord, stopAllGuitarNotes } from "@/lib/audio"
+import { playStroke, progressionOf, chordAt, clickAt } from "@/lib/rhythmAudio"
 import ChordDiagram from "@/components/ChordDiagram"
-import { playChord } from "@/lib/audio"
-import { grooveFor, playBandStep, bassRoot, setBandVolume } from "@/lib/band"
+import { grooveFor, playBandStep, bassRoot, setBandVolume, stopBand } from "@/lib/band"
 import Metronome from "@/components/Metronome"
 
 import {
@@ -94,6 +93,8 @@ export default function RasgeosPage() {
   const clickRef        = useRef(clickOn)
   const trainerRef      = useRef(trainerOn)
   const bandRef         = useRef(bandOn)
+  // Timers que pintan el golpe activo: se cancelan al parar o cambiar de patrón
+  const vizTimersRef    = useRef(new Set<ReturnType<typeof setTimeout>>())
 
   useEffect(() => { bpmRef.current = bpm }, [bpm])
   useEffect(() => { patternRef.current = pattern }, [pattern])
@@ -103,34 +104,33 @@ export default function RasgeosPage() {
   useEffect(() => { if (playing) setBandVolume(bandVol) }, [bandVol, playing])
 
   const stop = useCallback(() => {
+    const wasPlaying = playingRef.current
     playingRef.current = false
     if (schedulerRef.current) { clearInterval(schedulerRef.current); schedulerRef.current = null }
+    vizTimersRef.current.forEach(clearTimeout)
+    vizTimersRef.current.clear()
+    // Lo ya agendado (hasta ~120 ms adelante) también se corta: guitarra y banda
+    if (wasPlaying) { stopAllGuitarNotes(); stopBand() }
     setActiveSub(-1)
     setActiveBar(-1)
     setPlaying(false)
   }, [])
 
   const start = useCallback(() => {
-    const p   = patternRef.current
-    const t0  = getAudioTime() + 0.08
-
-    // Count-in: one bar of clicks before the pattern when the click is on
-    let loopStart = t0
-    if (clickRef.current) {
-      const beatDur = 60 / bpmRef.current
-      for (let i = 0; i < p.beats; i++) {
-        // "rim" is the only click that cuts through the distorted chug (see onset measurements)
-        playMetronomeClick(i === 0 ? "accent" : "beat", t0 + i * beatDur, "rim")
-      }
-      loopStart = t0 + p.beats * beatDur
-    }
-
-    nextNoteTimeRef.current = loopStart
-    currentSubRef.current   = 0
+    const p = patternRef.current
+    nextNoteTimeRef.current = getAudioTime() + 0.08
+    // Con el click, un compás de conteo antes del patrón (pasos negativos). Se agenda desde el
+    // mismo scheduler que el resto, así parar a mitad del conteo no deja clicks pendientes.
+    currentSubRef.current   = clickRef.current ? -p.strokes.length : 0
     barsDoneRef.current     = 0
     playingRef.current      = true
 
-    schedulerRef.current = setInterval(() => {
+    const visual = (fn: () => void, delayMs: number) => {
+      const id = setTimeout(() => { vizTimersRef.current.delete(id); if (playingRef.current) fn() }, delayMs)
+      vizTimersRef.current.add(id)
+    }
+
+    const tick = () => {
       const now = getAudioTime()
       const pat = patternRef.current
       const spb = pat.subsPerBeat
@@ -139,6 +139,15 @@ export default function RasgeosPage() {
       const progLen = progressionOf(pat).length
 
       while (nextNoteTimeRef.current < now + 0.12) {
+        if (currentSubRef.current < 0) {
+          // Conteo: los mismos pulsos que el click del patrón (en huapango, 6/8 + 3/4).
+          // "rim" is the only click that cuts through the distorted chug (see onset measurements)
+          const click = clickAt(pat, currentSubRef.current + total)
+          if (click) playMetronomeClick(click, nextNoteTimeRef.current, "rim")
+          currentSubRef.current++
+          nextNoteTimeRef.current += d
+          continue
+        }
         const s   = currentSubRef.current % total
         const bar = Math.floor(currentSubRef.current / total)
 
@@ -151,8 +160,9 @@ export default function RasgeosPage() {
         }
 
         // Con la banda tocando, la batería ya marca el tiempo: el click solo cuenta la entrada
-        if (clickRef.current && !bandRef.current && s % spb === 0) {
-          playMetronomeClick(s === 0 ? "accent" : "beat", nextNoteTimeRef.current, "rim")
+        const click = clickAt(pat, s)
+        if (clickRef.current && !bandRef.current && click) {
+          playMetronomeClick(click, nextNoteTimeRef.current, "rim")
         }
         playStroke(pat, s, bar, nextNoteTimeRef.current, now, d)
         if (bandRef.current) {
@@ -162,17 +172,19 @@ export default function RasgeosPage() {
         }
 
         const delayMs = Math.max(0, (nextNoteTimeRef.current - now) * 1000 + getVisualLatencyMs())
-        setTimeout(() => { if (playingRef.current) setActiveSub(s) }, delayMs)
+        visual(() => setActiveSub(s), delayMs)
         if (s === 0) {
           const bIdx = bar % progLen
-          setTimeout(() => { if (playingRef.current) setActiveBar(bIdx) }, delayMs)
+          visual(() => setActiveBar(bIdx), delayMs)
         }
 
         currentSubRef.current++
         nextNoteTimeRef.current += d
       }
-    }, 25)
+    }
 
+    tick()
+    schedulerRef.current = setInterval(tick, 25)
     setPlaying(true)
   }, [])
 
@@ -183,17 +195,29 @@ export default function RasgeosPage() {
     else start()
   }, [stop, start])
 
-  // Space bar toggles playback (unless typing in an input / focused button)
+  // Espacio = tocar/parar, también con un botón enfocado (si no, el navegador lo pulsaría y
+  // reiniciaría con conteo). Solo se respeta mientras se escribe en un campo de texto.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+    const isSpace = (e: KeyboardEvent) => e.code === "Space" || e.key === " "
+    const ours = (e: KeyboardEvent) => {
+      if (!isSpace(e) || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false
       const t = e.target as HTMLElement | null
-      if (e.code === "Space" && !(t instanceof HTMLInputElement) && !(t instanceof HTMLButtonElement)) {
-        e.preventDefault()
-        toggle()
-      }
+      const tag = t?.tagName
+      return !(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t?.isContentEditable)
     }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!ours(e)) return
+      e.preventDefault()
+      if (!e.repeat) toggle()
+    }
+    // El botón enfocado se activa al soltar el espacio: también hay que prevenirlo en keyup
+    const onKeyUp = (e: KeyboardEvent) => { if (ours(e)) e.preventDefault() }
+    window.addEventListener("keydown", onKeyDown)
+    window.addEventListener("keyup", onKeyUp)
+    return () => {
+      window.removeEventListener("keydown", onKeyDown)
+      window.removeEventListener("keyup", onKeyUp)
+    }
   }, [toggle])
 
   const selectPattern = (p: StrumPattern) => {
@@ -215,9 +239,9 @@ export default function RasgeosPage() {
   }
 
   const spb = pattern.subsPerBeat
-  const beatGroups = Array.from({ length: pattern.beats }, (_, b) =>
-    pattern.strokes.slice(b * spb, (b + 1) * spb)
-  )
+  // Un grupo por pulso: con conteo propio, desde cada número (huapango: 3+3 | 2+2+2)
+  const pulseStarts = pattern.strokes.flatMap((_, i) => clickAt(pattern, i) ? [i] : [])
+  const beatGroups = pulseStarts.map((start, k) => ({ start, strokes: pattern.strokes.slice(start, pulseStarts[k + 1] ?? pattern.strokes.length) }))
   const progression = progressionOf(pattern)
 
   const togglePill = (on: boolean): React.CSSProperties => ({
@@ -243,7 +267,7 @@ export default function RasgeosPage() {
           Rasgueo & Ritmo
         </h1>
         <p className="mc-lede" style={{ marginTop: 10 }}>
-          Qué tocar cuando te piden un género: guía rápida, teoría del ritmo y 47 patrones
+          Qué tocar cuando te piden un género: guía rápida, teoría del ritmo y {ALL_PATTERNS.length} patrones
           con acordes que cambian por compás, metrónomo y entrenador de velocidad.
         </p>
         <p style={{ marginTop: 10, fontSize: 12, color: "rgba(255,255,255,0.56)", fontFamily: "var(--font-mono)", letterSpacing: "0.04em" }}>
@@ -417,7 +441,7 @@ export default function RasgeosPage() {
         <div className="mc-section-head" style={{ justifyContent: "flex-start", gap: 10 }}>
           <span className="mc-eyebrow" style={{ color: ACCENT }}>{pattern.label}</span>
           <span className="mc-section-hint">
-            {pattern.timeSignature} · {spb === 2 ? "corcheas" : spb === 3 ? "tresillos" : "semicorcheas"} · {LEVEL_LABEL[pattern.level]}{pattern.staccato ? " · staccato" : ""}{pattern.fingers ? " · con dedos" : ""} · {categoryOf(pattern.id)?.label}
+            {pattern.timeSignature} · {spb === 2 ? "corcheas" : spb === 3 ? (/\/8\b/.test(pattern.timeSignature) ? "corcheas (compás compuesto)" : "tresillos") : "semicorcheas"} · {LEVEL_LABEL[pattern.level]}{pattern.staccato ? " · staccato" : ""}{pattern.fingers ? " · con dedos" : ""} · {categoryOf(pattern.id)?.label}
           </span>
         </div>
 
@@ -448,13 +472,13 @@ export default function RasgeosPage() {
 
         {/* Visualizer grouped by beat */}
         <div style={{ display: "flex", gap: 10, padding: "2px 0 4px" }}>
-          {beatGroups.map((group, b) => (
-            <div key={b} style={{ flex: 1, display: "flex", gap: 4 }}>
-              {group.map((stroke, j) => {
-                const i        = b * spb + j
+          {beatGroups.map(group => (
+            <div key={group.start} data-pulse={group.start} style={{ flex: group.strokes.length, display: "flex", gap: 4 }}>
+              {group.strokes.map((stroke, j) => {
+                const i        = group.start + j
                 const isActive = activeSub === i
                 const label    = pattern.countLabels
-                  ? { text: pattern.countLabels[i] || "·", strong: !!pattern.countLabels[i] }
+                  ? { text: pattern.countLabels[i] || "·", strong: clickAt(pattern, i) !== null }
                   : subLabel(i, spb)
                 const isGhost  = stroke === "d" || stroke === "u"
                 const activeBg =
@@ -559,6 +583,7 @@ export default function RasgeosPage() {
           <input
             type="range" min={40} max={200} value={bpm}
             onChange={e => setBpm(Number(e.target.value))}
+            aria-label="Tempo (BPM)" aria-valuetext={`${bpm} BPM`}
             className="mc-slider" style={{ flex: 1, accentColor: ACCENT }}
           />
           <button onClick={toggle} style={{
@@ -575,10 +600,10 @@ export default function RasgeosPage() {
         </div>
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <button onClick={() => setClickOn(v => !v)} style={togglePill(clickOn)} title="Click de metrónomo sobre el patrón (con 1 compás de conteo)">
+          <button onClick={() => setClickOn(v => !v)} aria-pressed={clickOn} style={togglePill(clickOn)} title="Click de metrónomo sobre el patrón (con 1 compás de conteo)">
             ♩ CLICK {clickOn ? "ON" : "OFF"}
           </button>
-          <button onClick={() => setBandOn(v => !v)} style={togglePill(bandOn)} title="Batería y bajo que siguen el género y los acordes">
+          <button onClick={() => setBandOn(v => !v)} aria-pressed={bandOn} style={togglePill(bandOn)} title="Batería y bajo que siguen el género y los acordes">
             🥁 BANDA {bandOn ? "ON" : "OFF"}
           </button>
           {bandOn && (
@@ -588,7 +613,7 @@ export default function RasgeosPage() {
                 className="mc-slider" style={{ width: 90 }} aria-label="Volumen de la banda" />
             </span>
           )}
-          <button onClick={() => setTrainerOn(v => !v)} style={togglePill(trainerOn)} title="Sube 4 BPM automáticamente cada 4 compases">
+          <button onClick={() => setTrainerOn(v => !v)} aria-pressed={trainerOn} style={togglePill(trainerOn)} title="Sube 4 BPM automáticamente cada 4 compases">
             ⤴ +BPM AUTO {trainerOn ? "ON" : "OFF"}
           </button>
           {trainerOn && (

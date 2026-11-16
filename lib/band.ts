@@ -37,7 +37,8 @@ const GROOVES: Record<string, Groove> = {
   cumbia:   { id: "cumbia", label: "Cumbia", drums: { K: [0, 2], R: [1.5, 3.5], P: every(0.25, 4) }, bass: [{ at: 0 }, { at: 1.5, note: "5" }, { at: 2, note: "5" }, { at: 3.5 }] },
   rumba:    { id: "rumba", label: "Rumba", drums: { K: [0, 2], R: [1, 3], P: every(0.5, 4) }, bass: [{ at: 0 }, { at: 1.5, note: "5" }, { at: 2 }, { at: 3.5, note: "5" }] },
   bolero:   { id: "bolero", label: "Bolero", drums: { K: [0, 2], R: [1, 2.5, 3], P: every(0.5, 4) }, bass: [{ at: 0 }, { at: 2, note: "5" }] },
-  bossa:    { id: "bossa", label: "Bossa nova", drums: { K: [0, 1.5, 2, 3.5], R: [0, 0.75, 1.5, 2.5, 3], H: every(0.5, 4) },
+  // Aro: clave de bossa (semicorcheas 0, 3, 6, 10, 13). La de son cerraría en el 3 (semicorchea 12).
+  bossa:    { id: "bossa", label: "Bossa nova", drums: { K: [0, 1.5, 2, 3.5], R: [0, 0.75, 1.5, 2.5, 3.25], H: every(0.5, 4) },
               bass: [{ at: 0 }, { at: 1.5 }, { at: 2, note: "5" }, { at: 3.5, note: "5" }] },
   dembow:   { id: "dembow", label: "Dembow", drums: { K: [0, 1, 2, 3], S: [0.75, 1.5, 2.75, 3.5], H: every(0.5, 4) }, bass: [{ at: 0 }, { at: 1.5 }, { at: 3 }] },
   country:  { id: "country", label: "Country", drums: { K: [0, 2], S: [1, 3], H: every(0.5, 4) }, bass: [{ at: 0 }, { at: 2, note: "5" }] },
@@ -80,10 +81,11 @@ export function grooveFor(p: StrumPattern): Groove {
 const BAND_LEVEL = 0.13
 let _out: GainNode | null = null
 let _noise: AudioBuffer | null = null
+let _vol = 0.8   // último volumen pedido (0–1.5): sobrevive a stopBand()
 
 function out() {
   const { ctx, bus } = getMixer()
-  if (!_out) { _out = ctx.createGain(); _out.gain.value = 0.8 * BAND_LEVEL; _out.connect(bus) }
+  if (!_out) { _out = ctx.createGain(); _out.gain.value = _vol * BAND_LEVEL; _out.connect(bus) }
   if (!_noise) {
     _noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
     const d = _noise.getChannelData(0)
@@ -93,7 +95,20 @@ function out() {
   return { ctx, out: _out, noise: _noise }
 }
 
-export function setBandVolume(v: number) { out().out.gain.value = v * BAND_LEVEL }
+export function setBandVolume(v: number) {
+  _vol = v
+  const { ctx, out: o } = out()
+  o.gain.setTargetAtTime(v * BAND_LEVEL, ctx.currentTime, 0.02)   // sin salto: un .value seco hace click
+}
+
+/** Corta lo que la banda ya tenía agendado (el scheduler adelanta ~120 ms y un bajo dura hasta 0.9 s). */
+export function stopBand() {
+  if (!_out) return
+  const o = _out
+  o.gain.setTargetAtTime(0, o.context.currentTime, 0.01)
+  _out = null                                   // los golpes nuevos van a una salida nueva
+  setTimeout(() => o.disconnect(), 150)
+}
 
 function noiseHit(t: number, dur: number, gain: number, type: BiquadFilterType, freq: number, q = 0.8, pan = 0) {
   const { ctx, out: o, noise } = out()

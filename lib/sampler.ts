@@ -35,18 +35,26 @@ const MUTED_PATHS = Object.keys(MUTED_PEAKS)
 const cache   = new Map<string, AudioBuffer>()
 const pending = new Set<string>()
 const failedPaths = new Set<string>()
-let disabled = false // demasiados errores de red/decode → quedarse en síntesis
+let warned = false
+
+// Sin red / sin samples desplegados: tras varios fallos y ninguna carga buena se deja de
+// pedir y todo queda en síntesis. Lo que ya está en caché se sigue usando siempre: unos
+// pocos 404 no pueden apagar los samples que sí cargaron.
+const disabled = () => failedPaths.size > 6 && cache.size === 0
 
 async function load(ctx: BaseAudioContext, path: string): Promise<void> {
-  if (disabled || cache.has(path) || pending.has(path) || failedPaths.has(path)) return
+  if (disabled() || cache.has(path) || pending.has(path) || failedPaths.has(path)) return
   pending.add(path)
   try {
     const res = await fetch(`${BASE}/${path}.m4a`)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     cache.set(path, await ctx.decodeAudioData(await res.arrayBuffer()))
-  } catch {
+  } catch (err) {
     failedPaths.add(path)
-    if (failedPaths.size > 6) disabled = true
+    if (!warned) {
+      warned = true
+      console.warn(`[sampler] no se pudo cargar ${path} (${err instanceof Error ? err.message : err}); las notas sin sample suenan con síntesis`)
+    }
   } finally {
     pending.delete(path)
   }
@@ -62,6 +70,11 @@ function dynForGain(gainPeak: number): Dyn {
   return gainPeak >= 0.095 ? "f" : gainPeak >= 0.05 ? "mf" : "mp"
 }
 
+// Si la capa pedida no está en caché, la más cercana que sí esté. La capa mp no se
+// precarga (sería +48 descargas y ~37 MB decodificados); los toques suaves (golpes
+// fantasma, última cuerda del rasgueo arriba) usan mf escalado a la misma ganancia de pico.
+const FALLBACK: Record<Dyn, Dyn[]> = { mp: ["mp", "mf", "f"], mf: ["mf", "f", "mp"], f: ["f", "mf", "mp"] }
+
 let rrCounter = 0
 
 export interface SampleHit {
@@ -73,26 +86,25 @@ export interface SampleHit {
 // Devuelve el sample listo para midi+velocidad, o null si aún no cargó
 // (en cuyo caso dispara la carga para la próxima vez).
 export function getGuitarSample(ctx: BaseAudioContext, midi: number, gainPeak: number): SampleHit | null {
-  if (disabled) return null
   const p = nearestPitch(midi)
-  const dyn = dynForGain(gainPeak)
-  const paths = RRS.map(rr => `notes/${p.name}_${dyn}_rr${rr}`)
-  const ready = paths.filter(pa => cache.has(pa))
-  if (!ready.length) {
-    paths.forEach(pa => void load(ctx, pa))
-    return null
+  const wanted = dynForGain(gainPeak)
+  const pathsFor = (dyn: Dyn) => RRS.map(rr => `notes/${p.name}_${dyn}_rr${rr}`)
+  for (const dyn of FALLBACK[wanted]) {
+    const ready = pathsFor(dyn).filter(pa => cache.has(pa))
+    if (!ready.length) continue
+    const path = ready[rrCounter++ % ready.length]
+    return {
+      buffer: cache.get(path)!,
+      rate: Math.pow(2, (midi - p.midi) / 12),
+      gain: gainPeak * DYN_GAIN[dyn],
+    }
   }
-  const path = ready[rrCounter++ % ready.length]
-  return {
-    buffer: cache.get(path)!,
-    rate: Math.pow(2, (midi - p.midi) / 12),
-    gain: gainPeak * DYN_GAIN[dyn],
-  }
+  pathsFor(wanted).forEach(pa => void load(ctx, pa))
+  return null
 }
 
 // Rasgueo muteado real (chuck). gain normalizado para pico ≈ 0.28 × velocity.
 export function getMutedSample(ctx: BaseAudioContext, velocity = 1): SampleHit | null {
-  if (disabled) return null
   const ready = MUTED_PATHS.filter(pa => cache.has(`noises/${pa}`))
   if (!ready.length) {
     MUTED_PATHS.forEach(pa => void load(ctx, `noises/${pa}`))
@@ -106,8 +118,8 @@ export function getMutedSample(ctx: BaseAudioContext, velocity = 1): SampleHit |
   }
 }
 
-// Precalienta el rango que usa la app (mf+f de Db2–A5 + todos los muteados,
-// ~4MB en AAC). Se llama una vez al crear el AudioContext.
+// Precalienta el rango que usa la app (mf+f de Db2–A5 + todos los muteados: 121
+// descargas, ~3 MB en AAC). Se llama una vez al crear el AudioContext.
 export function preloadGuitarSamples(ctx: BaseAudioContext): void {
   for (const p of PITCHES) {
     if (p.midi > 81) continue

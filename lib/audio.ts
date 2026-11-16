@@ -29,6 +29,16 @@ export function stopAllGuitarNotes(fade = 0.025): void {
   _liveVoices.clear()
 }
 
+/** Registra una voz para que stopAllGuitarNotes() la corte; al terminar se olvida y se desconecta. */
+function trackVoice(g: GainNode, src: AudioScheduledSourceNode, endRel: number): void {
+  const voice: LiveVoice = { g, src }
+  _liveVoices.add(voice)
+  setTimeout(() => {
+    _liveVoices.delete(voice)
+    try { g.disconnect() } catch { /**/ }
+  }, (endRel + 0.5) * 1000)
+}
+
 function getMaster(): { ctx: AudioContext; bus: GainNode } {
   if (!_ctx) {
     _ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)()
@@ -116,12 +126,7 @@ export function playGuitarString(midi: number, when = 0, gainPeak = 0.11, maxDur
     g.connect(guitarInput())
     src.start(t0)
     src.stop(t0 + end + 0.05)
-    const voice: LiveVoice = { g, src }
-    _liveVoices.add(voice)
-    setTimeout(() => {
-      _liveVoices.delete(voice)
-      try { g.disconnect() } catch { /**/ }
-    }, (when + end + 0.5) * 1000)
+    trackVoice(g, src, when + end)
     return g
   }
 
@@ -153,13 +158,7 @@ export function playGuitarString(midi: number, when = 0, gainPeak = 0.11, maxDur
 
   osc.start(t0)
   osc.stop(t0 + dur + 0.05)
-
-  const voice: LiveVoice = { g, src: osc }
-  _liveVoices.add(voice)
-  setTimeout(() => {
-    _liveVoices.delete(voice)
-    try { g.disconnect() } catch { /**/ }
-  }, (when + dur + 0.5) * 1000)
+  trackVoice(g, osc, when + dur)
   return g
 }
 
@@ -316,6 +315,7 @@ export function playChugChord(when = 0, velocity = 1, open = false, maxDur?: num
         src.connect(lp); lp.connect(g); g.connect(input)
         src.start(t0)
         src.stop(t0 + dur + 0.05)
+        trackVoice(g, src, Math.max(when, 0) + dur + 0.05)
       })
     })
     return
@@ -347,6 +347,7 @@ export function playChugChord(when = 0, velocity = 1, open = false, maxDur?: num
 
       osc.connect(lp); lp.connect(g); g.connect(input)
       osc.start(t0); osc.stop(t0 + dur + 0.05)
+      trackVoice(g, osc, Math.max(when, 0) + dur + 0.05)
     })
   })
 
@@ -362,6 +363,7 @@ export function playChugChord(when = 0, velocity = 1, open = false, maxDur?: num
   sg.gain.exponentialRampToValueAtTime(0.001, t0 + 0.018)
   scrape.connect(bp); bp.connect(sg); sg.connect(input)
   scrape.start(t0); scrape.stop(t0 + 0.025)
+  trackVoice(sg, scrape, Math.max(when, 0) + 0.025)
 }
 
 // Percussive muted strum ("chuck"): noise snap + low thump, no pitch.
@@ -380,6 +382,7 @@ export function playMutedStrum(when = 0, velocity = 1): void {
     src.connect(g)
     g.connect(guitarInput())
     src.start(t0)
+    trackVoice(g, src, when + smp.buffer.duration / smp.rate)
     return
   }
 
@@ -396,6 +399,7 @@ export function playMutedStrum(when = 0, velocity = 1): void {
   g.gain.exponentialRampToValueAtTime(0.001, t0 + dur)
   src.connect(bp); bp.connect(g); g.connect(guitarInput())
   src.start(t0); src.stop(t0 + dur + 0.01)
+  trackVoice(g, src, when + dur + 0.01)
 
   const osc = ctx.createOscillator()
   osc.type = "sine"
@@ -407,6 +411,7 @@ export function playMutedStrum(when = 0, velocity = 1): void {
   g2.gain.exponentialRampToValueAtTime(0.001, t0 + 0.09)
   osc.connect(g2); g2.connect(guitarInput())
   osc.start(t0); osc.stop(t0 + 0.1)
+  trackVoice(g2, osc, when + 0.1)
 }
 
 export function getAudioTime(): number {

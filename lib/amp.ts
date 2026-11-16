@@ -18,16 +18,23 @@ export interface AmpChain {
   apply:    (s: AmpSettings) => void
 }
 
-function driveCurve(k: number): Float32Array<ArrayBuffer> {
-  const n = 2048
+// Curva fija del preamp, asignada una sola vez: la spec prohíbe reasignar
+// WaveShaperNode.curve (InvalidStateError; node-web-audio-api ya lo aplica). La entrada
+// x ∈ [−1, 1] recorre u = x·SHAPER_SPAN; la saturación la decide la ganancia `pre`.
+const SHAPER_SPAN = 12 // tanh(±12) = ±1 en float32: más allá ya no cambia nada
+function driveCurve(): Float32Array<ArrayBuffer> {
+  const n = 8193 // impar: x = 0 cae justo en una muestra (sin DC en reposo)
   const curve = new Float32Array(new ArrayBuffer(n * 4))
   for (let i = 0; i < n; i++) {
-    const x = (i / (n - 1)) * 2 - 1
+    const u = ((i / (n - 1)) * 2 - 1) * SHAPER_SPAN
     // tanh asimétrica: un poco más de recorte en un semiciclo = armónicos pares (sonido valvular)
-    curve[i] = x >= 0 ? Math.tanh(k * x) / Math.tanh(k) : Math.tanh(k * 0.85 * x) / Math.tanh(k * 0.85)
+    curve[i] = u >= 0 ? Math.tanh(u) : Math.tanh(0.85 * u)
   }
   return curve
 }
+
+// La Q de los BiquadFilter lowpass/highpass va en dB, no lineal (la de peaking sí es lineal).
+const qLinear = (q: number) => 20 * Math.log10(q)
 
 // Respuesta al impulso sintética: ruido estéreo con decaimiento exponencial que se
 // oscurece con el tiempo (como una sala real, donde los agudos se absorben antes).
@@ -51,8 +58,9 @@ function makeImpulse(ctx: BaseAudioContext, seconds = 2.2): AudioBuffer {
   return buf
 }
 
-// Calibrados con renders offline (ver scratchpad tone.mts): picos y RMS parejos entre presets
-const MAKEUP = 1.6
+// Calibrados con renders offline (tests/audio/amp.test.ts): picos y RMS parejos entre presets.
+// MAKEUP pasó de 1.6 a 1.72 (+0.6 dB) al quitar la resonancia de los filtros del gabinete.
+const MAKEUP = 1.72
 const DRIVE_LIFT = 0.25
 
 export function buildAmp(ctx: BaseAudioContext, out: AudioNode): AmpChain {
@@ -65,17 +73,21 @@ export function buildAmp(ctx: BaseAudioContext, out: AudioNode): AmpChain {
 
   const pre = ctx.createGain()
   const shaper = ctx.createWaveShaper()
+  shaper.curve = driveCurve()
   shaper.oversample = "4x"
   const bass = ctx.createBiquadFilter();   bass.type = "lowshelf";  bass.frequency.value = 140
   const mid = ctx.createBiquadFilter();    mid.type = "peaking";    mid.frequency.value = 750; mid.Q.value = 0.8
   const treble = ctx.createBiquadFilter(); treble.type = "highshelf"; treble.frequency.value = 3000
   // Gabinete 1×12: sin graves inútiles, cuerpo en 110 Hz, presencia en 2.3 kHz y
-  // caída fuerte arriba de ~5.5 kHz (lo que le quita lo «de cable» a la señal directa)
-  const cabHP = ctx.createBiquadFilter();   cabHP.type = "highpass";  cabHP.frequency.value = 85; cabHP.Q.value = 0.7
+  // caída fuerte arriba de ~5.5 kHz (lo que le quita lo «de cable» a la señal directa).
+  // Cuerpo y presencia son filtros de pico propios; el HPF y los LPF solo recortan:
+  // Butterworth (Q 0.707), Q 0.8 y crítico (0.5), pasados a dB. Con Q = 0.7 «en dB» el
+  // HPF resonaba +1.7 dB en 112 Hz y dejaba pasar entero el Mi grave (82 Hz).
+  const cabHP = ctx.createBiquadFilter();   cabHP.type = "highpass";  cabHP.frequency.value = 85; cabHP.Q.value = qLinear(Math.SQRT1_2)
   const cabBody = ctx.createBiquadFilter(); cabBody.type = "peaking"; cabBody.frequency.value = 110; cabBody.Q.value = 1.1; cabBody.gain.value = 2.5
   const cabPres = ctx.createBiquadFilter(); cabPres.type = "peaking"; cabPres.frequency.value = 2300; cabPres.Q.value = 1.2; cabPres.gain.value = 3
-  const cabLP1 = ctx.createBiquadFilter();  cabLP1.type = "lowpass";  cabLP1.frequency.value = 5600; cabLP1.Q.value = 0.8
-  const cabLP2 = ctx.createBiquadFilter();  cabLP2.type = "lowpass";  cabLP2.frequency.value = 7800; cabLP2.Q.value = 0.5
+  const cabLP1 = ctx.createBiquadFilter();  cabLP1.type = "lowpass";  cabLP1.frequency.value = 5600; cabLP1.Q.value = qLinear(0.8)
+  const cabLP2 = ctx.createBiquadFilter();  cabLP2.type = "lowpass";  cabLP2.frequency.value = 7800; cabLP2.Q.value = qLinear(0.5)
   const ampOut = ctx.createGain()
   guitarIn.connect(pre); pre.connect(shaper); shaper.connect(bass); bass.connect(mid); mid.connect(treble)
   treble.connect(cabHP); cabHP.connect(cabBody); cabBody.connect(cabPres); cabPres.connect(cabLP1); cabLP1.connect(cabLP2)
@@ -103,6 +115,10 @@ export function buildAmp(ctx: BaseAudioContext, out: AudioNode): AmpChain {
   const fbHP = ctx.createBiquadFilter(); fbHP.type = "highpass"; fbHP.frequency.value = 180
   const delayWet = ctx.createGain()
   const delayPan = ctx.createStereoPanner(); delayPan.pan.value = 0.35
+  // El paneo estéreo usa otra ley según le llegue mono o estéreo (±4.8 dB en el eco).
+  // Con chorus en 0 la entrada puede quedar mono en unas implementaciones y estéreo en
+  // otras; se fija en estéreo, que es lo que suena en los navegadores.
+  delayPan.channelCountMode = "explicit"; delayPan.channelCount = 2
   sum.connect(delay); delay.connect(fbLP); fbLP.connect(fbHP); fbHP.connect(fb); fb.connect(delay)
   fbHP.connect(delayWet); delayWet.connect(delayPan); delayPan.connect(out)
 
@@ -114,27 +130,49 @@ export function buildAmp(ctx: BaseAudioContext, out: AudioNode): AmpChain {
 
   sum.connect(out)
 
-  let lastDrive = -1
+  let first = true
+  const targets = new Map<AudioParam, number>()
   const apply = (s: AmpSettings) => {
     const t = ctx.currentTime
-    direct.gain.setTargetAtTime(s.amp ? 0 : 1.5, t, 0.02)
-    // Ganancia de entrada y compensación de salida: niveles parejos entre presets (calibrado con renders)
+    // La primera vez, valores inmediatos: los parámetros nacen en su valor por defecto
+    // (ganancias en 1, delay en 0 s) y una rampa desde ahí hacía sonar el primer acorde
+    // de la sesión más fuerte. Después, rampas cortas para que mover perillas no haga clic.
+    const set = (p: AudioParam, v: number, tau = 0.02) => {
+      if (first) p.setValueAtTime(v, t)
+      else p.setTargetAtTime(v, t, tau)
+    }
+    // Ganancia de entrada y compensación se mueven juntas en escala logarítmica: con
+    // setTargetAtTime la que sube llega antes (en dB) que la que baja, y al cambiar de
+    // preset el acorde de prueba salía hasta 2× más fuerte durante ~50 ms.
+    // (`value` no sirve de punto de partida: no refleja lo agendado hasta el próximo bloque.)
+    const glide = (p: AudioParam, v: number) => {
+      const from = targets.get(p) ?? 0
+      targets.set(p, v)
+      if (first || !(from > 0) || !(v > 0)) return set(p, v)
+      if (typeof p.cancelAndHoldAtTime === "function") p.cancelAndHoldAtTime(t)
+      else { p.cancelScheduledValues(t); p.setValueAtTime(from, t) }
+      p.exponentialRampToValueAtTime(v, t + 0.03)
+    }
+    set(direct.gain, s.amp ? 0 : 1.5)
+    // Ganancia de entrada y compensación de salida: niveles parejos entre presets (calibrado con
+    // renders). La curva equivale a tanh(k·x)/tanh(k) con x = señal·(1 + 2·drive).
     const k = 1.2 + s.drive * 22
-    if (s.drive !== lastDrive) { shaper.curve = driveCurve(k); lastDrive = s.drive }
-    pre.gain.setTargetAtTime(1 + s.drive * 2, t, 0.02)
-    // La pendiente del tanh en reposo es ≈ k·pre; se compensa y se deja un poco más de
-    // volumen al saturar porque la compresión del preamp baja los picos
-    const makeup = MAKEUP * (1 + s.drive * DRIVE_LIFT) / (k * (1 + s.drive * 2))
-    ampOut.gain.setTargetAtTime(s.amp ? makeup : 0, t, 0.02)
-    bass.gain.setTargetAtTime(s.bass, t, 0.02)
-    mid.gain.setTargetAtTime(s.mid, t, 0.02)
-    treble.gain.setTargetAtTime(s.treble, t, 0.02)
-    dry.gain.setTargetAtTime(1 - s.chorus * 0.35, t, 0.02)
-    chorusWet.gain.setTargetAtTime(s.chorus * 0.75, t, 0.02)
-    delay.delayTime.setTargetAtTime(s.delayTime, t, 0.05)
-    fb.gain.setTargetAtTime(0.38, t, 0.02)
-    delayWet.gain.setTargetAtTime(s.delay * 0.7, t, 0.02)
-    verbWet.gain.setTargetAtTime(s.reverb * 0.9, t, 0.02)
+    const slope = k * (1 + s.drive * 2) // pendiente del tanh en reposo
+    glide(pre.gain, slope / SHAPER_SPAN)
+    // Se compensa la pendiente y se deja un poco más de volumen al saturar porque la
+    // compresión del preamp baja los picos
+    const makeup = MAKEUP * (1 + s.drive * DRIVE_LIFT) / (slope * Math.tanh(k))
+    glide(ampOut.gain, s.amp ? makeup : 0)
+    set(bass.gain, s.bass)
+    set(mid.gain, s.mid)
+    set(treble.gain, s.treble)
+    set(dry.gain, 1 - s.chorus * 0.35)
+    set(chorusWet.gain, s.chorus * 0.75)
+    set(delay.delayTime, s.delayTime, 0.05)
+    set(fb.gain, 0.38)
+    set(delayWet.gain, s.delay * 0.7)
+    set(verbWet.gain, s.reverb * 0.9)
+    first = false
   }
 
   return { guitarIn, fxIn, apply }

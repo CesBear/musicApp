@@ -57,30 +57,29 @@ export default function Metronome() {
   const schedRef    = useRef<ReturnType<typeof setInterval> | null>(null)
   const nextTimeRef = useRef(0)
   const tickRef     = useRef(0)
+  const vizRef      = useRef(new Set<ReturnType<typeof setTimeout>>())
 
+  // El reloj cuenta siempre en corcheas (2 ticks por pulso) y sin subdivisión simplemente
+  // calla los ticks impares: activar o quitar ♩♪ a mitad de compás no corre la fase del pulso.
   const schedule = useCallback(() => {
     const LOOKAHEAD = 0.10
     const { bpm, numerator, subdiv, sound, accents } = liveRef.current
-    const totalTicks = numerator * (subdiv === "8th" ? 2 : 1)
-    const secPerTick = 60 / bpm / (subdiv === "8th" ? 2 : 1)
+    const secPerTick = 60 / bpm / 2
     const audioNow   = getAudioTime()
 
     while (nextTimeRef.current < audioNow + LOOKAHEAD) {
-      const tick      = tickRef.current % totalTicks
-      const mainBeat  = subdiv === "8th" ? Math.floor(tick / 2) : tick
-      const isSub     = subdiv === "8th" && tick % 2 === 1
+      const tick      = tickRef.current % (numerator * 2)
+      const mainBeat  = Math.floor(tick / 2)
+      const isSub     = tick % 2 === 1
       const accent    = accents[mainBeat] ?? 1
 
       if (isSub) {
-        playMetronomeClick("sub", nextTimeRef.current, sound)
-      } else if (accent > 0) {
-        playMetronomeClick(accent === 2 ? "accent" : "beat", nextTimeRef.current, sound)
-      }
-
-      if (!isSub) {
+        if (subdiv === "8th") playMetronomeClick("sub", nextTimeRef.current, sound)
+      } else {
+        if (accent > 0) playMetronomeClick(accent === 2 ? "accent" : "beat", nextTimeRef.current, sound)
         const delayMs = Math.max(0, (nextTimeRef.current - audioNow) * 1000 + getVisualLatencyMs())
-        const beat = mainBeat
-        setTimeout(() => setBeatViz(beat), delayMs)
+        const id = setTimeout(() => { vizRef.current.delete(id); setBeatViz(mainBeat) }, delayMs)
+        vizRef.current.add(id)
       }
 
       nextTimeRef.current += secPerTick
@@ -89,6 +88,7 @@ export default function Metronome() {
   }, [])
 
   useEffect(() => {
+    const clearViz = () => { vizRef.current.forEach(clearTimeout); vizRef.current.clear() }
     if (on) {
       nextTimeRef.current = getAudioTime() + 0.05
       tickRef.current = 0
@@ -97,9 +97,10 @@ export default function Metronome() {
     } else {
       if (schedRef.current) clearInterval(schedRef.current)
       schedRef.current = null
+      clearViz()
       setBeatViz(-1)
     }
-    return () => { if (schedRef.current) clearInterval(schedRef.current) }
+    return () => { if (schedRef.current) clearInterval(schedRef.current); clearViz() }
   }, [on, schedule])
 
   // Tap tempo
@@ -160,7 +161,7 @@ export default function Metronome() {
       {/* Row 1: header + play */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <span style={lbl}>METRÓNOMO</span>
-        <button onClick={() => setOn(v => !v)} style={{
+        <button onClick={() => setOn(v => !v)} aria-label={on ? "Detener el metrónomo" : "Iniciar el metrónomo"} style={{
           display: "flex", alignItems: "center", gap: 5,
           padding: "4px 12px", borderRadius: 999, fontSize: 11, fontWeight: 600, cursor: "pointer",
           border: on ? "1px solid rgba(255,80,80,0.4)" : `1px solid ${DEGREE_COLORS[0]}60`,
@@ -177,33 +178,33 @@ export default function Metronome() {
 
       {/* Row 2: slider + BPM inline */}
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <button onClick={() => changeBpm(-1)} style={arrowBtn}>−</button>
-        <input type="range" min={30} max={240} value={bpm}
+        <button onClick={() => changeBpm(-1)} aria-label="Bajar 1 BPM" style={arrowBtn}>−</button>
+        <input type="range" min={30} max={240} value={bpm} aria-label="Tempo del metrónomo (BPM)" aria-valuetext={`${bpm} BPM`}
           onChange={e => setBpm(+e.target.value)} className="mc-slider" style={{ flex: 1 }} />
-        <button onClick={() => changeBpm(1)} style={arrowBtn}>+</button>
+        <button onClick={() => changeBpm(1)} aria-label="Subir 1 BPM" style={arrowBtn}>+</button>
         <div style={{ display: "flex", alignItems: "baseline", gap: 3, minWidth: 54 }}>
           <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 22, color: "#fff", lineHeight: 1 }}>{bpm}</span>
           <span style={{ ...lbl, fontSize: 10 }}>BPM</span>
         </div>
-        <button onClick={handleTap} style={{ ...pill(false), padding: "3px 8px", fontSize: 10.5 }}>TAP</button>
+        <button onClick={handleTap} aria-label="Tap tempo: toca al ritmo para fijar el BPM" style={{ ...pill(false), padding: "3px 8px", fontSize: 10.5 }}>TAP</button>
       </div>
 
       {/* Row 3: Compás + Subdivisión on same line */}
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <span style={lbl}>COMPÁS</span>
         <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-          <button onClick={() => setNumerator(n => Math.max(1, n - 1))} style={arrowBtn}>‹</button>
+          <button onClick={() => setNumerator(n => Math.max(1, n - 1))} aria-label="Menos tiempos por compás" style={arrowBtn}>‹</button>
           <span style={{ fontFamily: "var(--font-mono)", fontSize: 16, fontWeight: 700, color: "#fff", minWidth: 20, textAlign: "center" }}>{numerator}</span>
-          <button onClick={() => setNumerator(n => Math.min(16, n + 1))} style={arrowBtn}>›</button>
+          <button onClick={() => setNumerator(n => Math.min(16, n + 1))} aria-label="Más tiempos por compás" style={arrowBtn}>›</button>
           <span style={{ color: "rgba(255,255,255,0.45)", fontSize: 14, margin: "0 1px" }}>/</span>
-          <button onClick={() => setDenIdx(i => Math.max(0, i - 1))} style={arrowBtn}>‹</button>
+          <button onClick={() => setDenIdx(i => Math.max(0, i - 1))} aria-label="Denominador anterior" style={arrowBtn}>‹</button>
           <span style={{ fontFamily: "var(--font-mono)", fontSize: 16, fontWeight: 700, color: "#fff", minWidth: 20, textAlign: "center" }}>{denominator}</span>
-          <button onClick={() => setDenIdx(i => Math.min(DENOMINATORS.length - 1, i + 1))} style={arrowBtn}>›</button>
+          <button onClick={() => setDenIdx(i => Math.min(DENOMINATORS.length - 1, i + 1))} aria-label="Denominador siguiente" style={arrowBtn}>›</button>
         </div>
         <span style={{ color: "rgba(255,255,255,0.22)", fontSize: 11 }}>·</span>
         <div style={{ display: "flex", gap: 3 }}>
-          <button onClick={() => setSubdiv("none")} style={{ ...pill(subdiv === "none"), padding: "3px 7px", fontSize: 12 }}>♩</button>
-          <button onClick={() => setSubdiv("8th")}  style={{ ...pill(subdiv === "8th"),  padding: "3px 7px", fontSize: 12 }}>♩♪</button>
+          <button onClick={() => setSubdiv("none")} aria-label="Solo pulsos (negras)" aria-pressed={subdiv === "none"} style={{ ...pill(subdiv === "none"), padding: "3px 7px", fontSize: 12 }}>♩</button>
+          <button onClick={() => setSubdiv("8th")}  aria-label="Pulsos y corcheas" aria-pressed={subdiv === "8th"} style={{ ...pill(subdiv === "8th"),  padding: "3px 7px", fontSize: 12 }}>♩♪</button>
         </div>
       </div>
 
@@ -212,19 +213,19 @@ export default function Metronome() {
         <span style={lbl}>SONIDO</span>
         <div style={{ display: "flex", gap: 3 }}>
           {SOUNDS.map(s => (
-            <button key={s.id} onClick={() => setSound(s.id)} style={{ ...pill(sound === s.id), padding: "3px 8px", fontSize: 11 }}>{s.label}</button>
+            <button key={s.id} onClick={() => setSound(s.id)} aria-pressed={sound === s.id} style={{ ...pill(sound === s.id), padding: "3px 8px", fontSize: 11 }}>{s.label}</button>
           ))}
         </div>
       </div>
 
       {/* Row 5: Beat grid */}
       <div>
-        <div style={{ ...lbl, marginBottom: 4 }}>TIEMPOS <span style={{ opacity: 0.5, fontWeight: 400 }}>· click = acento / normal / mute</span></div>
+        <div style={{ ...lbl, marginBottom: 4 }}>TIEMPOS <span style={{ color: "var(--text-3)", fontWeight: 400 }}>· click = acento / normal / mute</span></div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 3 }}>
           {accents.map((accent, i) => {
             const isActive = on && beatViz === i
             return (
-              <button key={i} onClick={() => cycleAccent(i)} title={ACCENT_LABEL[accent]} style={{
+              <button key={i} onClick={() => cycleAccent(i)} title={ACCENT_LABEL[accent]} aria-label={`Tiempo ${i + 1}: ${ACCENT_LABEL[accent]}`} style={{
                 width: 26, height: 26, borderRadius: 5, flexShrink: 0,
                 border: isActive ? `1.5px solid ${DEGREE_COLORS[0]}` : `1px solid ${ACCENT_BORDER[accent]}`,
                 background: isActive ? DEGREE_COLORS[0]

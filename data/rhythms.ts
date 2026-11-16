@@ -22,7 +22,7 @@ export interface StrumPattern {
   staccato?: boolean        // acordes cortados en seco (funk, reggae, ska)
   fingers?: boolean         // con dedos, no con púa: no aplica la regla del péndulo
   allDown?: boolean         // solo bajadas a propósito (punk, metal)
-  countLabels?: string[]    // conteo propio (p. ej. huapango 6/8 + 3/4)
+  countLabels?: string[]    // conteo propio (p. ej. 6/8 y huapango): los números son los pulsos (click), el resto se cuenta sin click
   chords?: string[]         // un acorde por compás (nombres de OPEN_CHORDS)
   approach?: number[]       // golpes que tocan el acorde medio tono abajo (aproximación cromática)
   push?: number[]           // golpes que ya tocan el acorde del compás siguiente (anticipación)
@@ -171,8 +171,9 @@ export const CATEGORIES: Category[] = [
       {
         id: "seis-octavos", label: "Balada 6/8", timeSignature: "6/8", beats: 2, subsPerBeat: 3, level: 2, bpmHint: 55,
         strokes: ["D", "-", "D", "U", "D", "U"],
+        countLabels: ["1", "dos", "tres", "2", "dos", "tres"],
         chords: ["G", "Em", "C", "D"],
-        desc: "6/8: dos pulsos grandes divididos en tres. El vaivén de las baladas lentas.",
+        desc: "6/8: dos pulsos grandes divididos en tres corcheas (compás compuesto). El vaivén de las baladas lentas.",
         tip: "Siente «UNO-dos-tres, DOS-dos-tres» y mece el brazo como un columpio. La bajada fuerte va en cada «uno».",
         songs: "Perfect · Ed Sheeran",
       },
@@ -210,7 +211,7 @@ export const CATEGORIES: Category[] = [
         id: "disco", label: "Disco · estilo Nile Rodgers", timeSignature: "4/4", beats: 4, subsPerBeat: 4, level: 3, bpmHint: 112, staccato: true,
         strokes: ["D", "u", "d", "U", "d", "u", "D", "u", "d", "U", "d", "u", "D", "u", "d", "U"],
         chords: ["Em9", "A9"],
-        desc: "Semicorcheas parejas con acentos que dibujan un patrón: 1, «a», «+», «a»… sobre el vamp dórico i–IV (Em9–A9).",
+        desc: "Semicorcheas parejas con un acento cada 3 semicorcheas (1, «a», «+», «e»…) que se cruza con el pulso, sobre el vamp dórico i–IV (Em9–A9).",
         tip: "Toca solo 3–4 cuerdas agudas, sin rozar los graves. Los acentos salen de apretar el acorde; los fantasmas, de aflojarlo.",
         songs: "Le Freak · Chic — Good Times · Chic",
       },
@@ -243,8 +244,9 @@ export const CATEGORIES: Category[] = [
       {
         id: "kiko-stabs", label: "Funk-pop · stabs anticipados", timeSignature: "4/4", beats: 4, subsPerBeat: 4, level: 2, bpmHint: 108, staccato: true,
         strokes: ["D", "-", "-", "-", "x", "-", "-", "U", "-", "-", "D", "-", "x", "-", "-", "U"],
+        push: [15],
         chords: ["Em9", "A9"],
-        desc: "Menos notas y más espacio: stab en el 1, chuck en 2 y 4 y anticipación en la «a» del 2 y del 4.",
+        desc: "Menos notas y más espacio: stabs en el 1 y en el «+» del 3, chuck en 2 y 4 y anticipación en la «a» del 2 y del 4.",
         tip: "La anticipación de la «a» del 4 adelanta el acorde del compás siguiente: es lo que hace que «empuje».",
       },
       {
@@ -257,7 +259,8 @@ export const CATEGORIES: Category[] = [
       },
       {
         id: "kiko-251", label: "ii–V–I con empuje", timeSignature: "4/4", beats: 4, subsPerBeat: 4, level: 3, bpmHint: 104, staccato: true,
-        strokes: ["D", "-", "D", "-", "x", "-", "-", "U", "x", "-", "D", "-", "x", "-", "-", "U"],
+        // El 1 queda en silencio: lo cubre la anticipación del compás anterior (la primera vuelta sí lo toca)
+        strokes: ["-", "-", "D", "-", "x", "-", "-", "U", "x", "-", "D", "-", "x", "-", "-", "U"],
         push: [15],
         chords: ["Em7·", "A9", "Dmaj9", "Dmaj9"],
         desc: "ii–V–I en Re (Em7–A9–Dmaj9). La última semicorchea de cada compás ya toca el acorde siguiente: la anticipación lo empuja.",
@@ -265,10 +268,10 @@ export const CATEGORIES: Category[] = [
       },
       {
         id: "kiko-descenso", label: "Descenso IV–iii–ii–I", timeSignature: "4/4", beats: 4, subsPerBeat: 4, level: 2, bpmHint: 92, staccato: true,
-        strokes: ["D", "u", "d", "u", "D", "u", "d", "U", "d", "u", "D", "u", "d", "U", "d", "u"],
+        strokes: ["D", "u", "d", "u", "D", "u", "d", "U", "d", "u", "d", "u", "d", "u", "d", "U"],
         chords: ["Fmaj7", "Em7·", "Dm7", "Cmaj9"],
         desc: "Fmaj7–Em7–Dm7–Cmaj9: una escalera que baja por la escala, típica de los temas de medio tempo y las baladas pop de los 90.",
-        tip: "Los fantasmas casi no suenan; los acentos marcan el 1, el 2 y la «a» del 2 y del 4. La nota aguda de cada acorde baja por grados.",
+        tip: "Los fantasmas casi no suenan; los acentos marcan el 1, el 2 y la «a» del 2 y del 4. Lo que baja por grados son las fundamentales: Fa–Mi–Re–Do.",
       },
       {
         id: "kiko-13", label: "Vamp de 13ª en las «e»", timeSignature: "4/4", beats: 4, subsPerBeat: 4, level: 3, bpmHint: 106, staccato: true,
@@ -334,10 +337,10 @@ export const CATEGORIES: Category[] = [
         songs: "Bésame mucho",
       },
       {
-        id: "bossa", label: "Bossa nova", timeSignature: "4/4", beats: 4, subsPerBeat: 2, level: 3, bpmHint: 70, fingers: true,
+        id: "bossa", label: "Bossa nova", timeSignature: "4/4", beats: 4, subsPerBeat: 2, level: 3, bpmHint: 120, fingers: true,
         strokes: ["P", "-", "-", "D", "b", "-", "D", "-"],
         chords: ["Cmaj7", "Am7", "Dm7", "G7"],
-        desc: "Con los dedos: el pulgar marca 1 y 3 como un surdo y los dedos tocan el acorde sincopado (P = pulgar y acorde juntos).",
+        desc: "Con los dedos: el pulgar marca 1 y 3 como un surdo y los dedos tocan el acorde sincopado (P = pulgar y acorde juntos). Va ágil: 110–140 en 4/4 (en 2/2 se cuenta a la mitad: 55–70 por pulso).",
         tip: "El pulgar nunca se adelanta ni se atrasa: es el reloj. Los dedos índice, medio y anular pellizcan las 3 cuerdas agudas.",
         songs: "Garota de Ipanema (simplificada)",
       },
@@ -375,10 +378,10 @@ export const CATEGORIES: Category[] = [
       {
         id: "huapango", label: "Huapango · sesquiáltera", timeSignature: "6/8 + 3/4", beats: 6, subsPerBeat: 2, level: 3, bpmHint: 120,
         strokes: ["D", "u", "d", "U", "d", "u", "D", "u", "D", "u", "D", "u"],
-        countLabels: ["1", "", "", "2", "", "", "1", "", "2", "", "3", ""],
+        countLabels: ["1", "dos", "tres", "2", "dos", "tres", "1", "y", "2", "y", "3", "y"],
         chords: ["A", "E"],
         desc: "Dos compases que alternan: 6/8 (dos pulsos de tres) y 3/4 (tres pulsos de dos). Esa alternancia se llama sesquiáltera.",
-        tip: "Mismas 6 corcheas, distinto acento: «UNO-dos-tres-DOS-dos-tres» y luego «UNO-dos-DOS-dos-TRES-dos».",
+        tip: "Mismas 6 corcheas, distinto acento: «UNO-dos-tres-DOS-dos-tres» y luego «UNO-y-DOS-y-TRES-y».",
         songs: "La Malagueña",
       },
     ],
@@ -424,7 +427,7 @@ export const CATEGORIES: Category[] = [
   {
     id: "reggae-ska",
     label: "Reggae · Ska",
-    blurb: "La guitarra toca a contratiempo: corto, seco y siempre fuera del pulso fuerte.",
+    blurb: "La guitarra toca corto, seco y siempre fuera del pulso fuerte: en cada «+» (ska) o en 2 y 4 (reggae).",
     patterns: [
       {
         id: "reggae", label: "Reggae · one drop", timeSignature: "4/4", beats: 4, subsPerBeat: 2, level: 2, bpmHint: 75, staccato: true,
@@ -511,8 +514,8 @@ export const CATEGORIES: Category[] = [
         id: "medio-galope", label: "Medio galope", timeSignature: "4/4", beats: 4, subsPerBeat: 4, level: 2, bpmHint: 70, voice: "chug",
         strokes: ["D", "-", "D", "U", "D", "-", "-", "-", "D", "-", "D", "U", "D", "-", "-", "-"],
         powerRoots: [40],
-        desc: "Galope en los pulsos 1 y 3, descanso en 2 y 4. El puente hacia el galope completo.",
-        tip: "Usa el pulso de descanso para relajar el antebrazo. Tensión acumulada = velocidad perdida.",
+        desc: "Galope en los pulsos 1 y 3 y una sola bajada abierta que resuena en 2 y 4: «ta—ka-ta TAAN». El puente hacia el galope completo.",
+        tip: "Mientras resuena la bajada del 2 y del 4, relaja el antebrazo. Tensión acumulada = velocidad perdida.",
       },
       {
         id: "galope-tresillo", label: "Galope en tresillo", timeSignature: "4/4", beats: 4, subsPerBeat: 3, level: 3, bpmHint: 65, voice: "chug",
@@ -558,10 +561,10 @@ export const CATEGORIES: Category[] = [
       },
       {
         id: "paso-3", label: "Paso 3 · Con descanso", timeSignature: "4/4", beats: 4, subsPerBeat: 4, level: 2, bpmHint: 60, voice: "chug",
-        strokes: ["D", "-", "D", "U", "D", "-", "-", "-", "D", "-", "D", "U", "D", "-", "-", "-"],
+        strokes: ["D", "-", "D", "U", "-", "-", "-", "-", "D", "-", "D", "U", "-", "-", "-", "-"],
         powerRoots: [40],
-        desc: "Un pulso de galope, un pulso de descanso.",
-        tip: "En cada hueco revisa: ¿hombro relajado? ¿púa sin apretar?",
+        desc: "Un pulso de galope, un pulso de descanso: galope en 1 y 3, silencio en 2 y 4.",
+        tip: "En el descanso el brazo sigue el péndulo en el aire. En cada hueco revisa: ¿hombro relajado? ¿púa sin apretar?",
       },
       {
         id: "paso-4", label: "Paso 4 · Resistencia", timeSignature: "4/4", beats: 4, subsPerBeat: 4, level: 3, bpmHint: 60, voice: "chug",
@@ -643,9 +646,9 @@ export const THEORY: TheoryLesson[] = [
     id: "subdivision", title: "El pulso y cómo contarlo",
     body: [
       "El pulso es lo que marcas con el pie. Cada pulso se divide en partes iguales: la subdivisión. Saber en qué subdivisión está un género es lo primero para tocarlo.",
-      "Corcheas (2 por pulso) en pop, rock, country y latino. Tresillos (3) en blues, shuffle y 6/8. Semicorcheas (4) en funk, disco, pop moderno y metal.",
+      "Corcheas (2 por pulso) en pop, rock, country y latino. Tresillos (3) en blues y shuffle. Semicorcheas (4) en funk, disco, pop moderno y metal. En 6/8 el pulso también se divide en tres, pero no son tresillos: son corcheas normales, porque el compás es compuesto.",
     ],
-    count: "negras 1 2 3 4 · corcheas 1 + 2 + · tresillos 1 y a · semicorcheas 1 e + a",
+    count: "negras 1 2 3 4 · corcheas 1 + 2 + · tresillos 1 y a · semicorcheas 1 e + a · 6/8 UNO-dos-tres DOS-dos-tres",
     demos: ["negras", "corcheas", "shuffle", "paso-1"],
   },
   {
@@ -661,9 +664,9 @@ export const THEORY: TheoryLesson[] = [
     id: "acentos", title: "Acentos: dónde está el groove",
     body: [
       "Dos patrones con los mismos golpes suenan a géneros distintos según dónde va el acento.",
-      "En 2 y 4 (backbeat): rock, pop, funk. En 1 y 3: bolero, country, marcha. En el contratiempo: reggae y ska.",
+      "En 2 y 4 (backbeat): rock, pop, funk y el skank del reggae. En 1 y 3: bolero, country, marcha. En el contratiempo (cada «+»): ska.",
     ],
-    demos: ["backbeat", "fantasma", "reggae"],
+    demos: ["backbeat", "fantasma", "ska", "reggae"],
   },
   {
     id: "swing", title: "Recto o con swing",
@@ -736,7 +739,7 @@ export const GENRE_GUIDE: GenreGuide[] = [
   { genre: "Rumba flamenca", meter: "4/4", bpm: "95–115", feel: "Corcheas", accent: "Golpe en 2 y 4", technique: "Golpe de palma (chuck) y rasgueo continuo", chords: "Cadencia andaluza Am–G–F–E", patterns: ["rumba"] },
   { genre: "Cumbia", meter: "4/4 (o 2/2)", bpm: "85–100", feel: "Corcheas", accent: "Bajo en 1 y 3, acorde a contratiempo", technique: "Bajo alternado + subidas cortas", chords: "i–iv–V, I–IV–V", patterns: ["cumbia", "reggaeton"] },
   { genre: "Bolero", meter: "4/4", bpm: "60–80", feel: "Corcheas suaves", accent: "Bajo en 1 y 3", technique: "Bajo cantado y acorde acariciado; acordes de 7ª", chords: "i–iv–V7, I–vi–ii–V", patterns: ["bolero"] },
-  { genre: "Bossa nova", meter: "4/4 (o 2/4)", bpm: "60–80", feel: "Corcheas suaves", accent: "Pulgar en 1 y 3", technique: "Con dedos: pulgar en el bajo y acordes sincopados", chords: "ii–V–I con maj7, m7 y 7", patterns: ["bossa"] },
+  { genre: "Bossa nova", meter: "4/4 (o 2/2)", bpm: "110–140", feel: "Corcheas suaves (en 2/2 se cuenta a la mitad: 55–70)", accent: "Pulgar en 1 y 3", technique: "Con dedos: pulgar en el bajo y acordes sincopados", chords: "ii–V–I con maj7, m7 y 7", patterns: ["bossa"] },
   { genre: "Reggaetón / pop urbano", meter: "4/4", bpm: "85–100", feel: "Corcheas", accent: "Tresillo 3-3-2", technique: "Pocos golpes, precisos; a veces palm mute", chords: "i–VI–III–VII (Am–F–C–G)", patterns: ["reggaeton"] },
   { genre: "Vals / ranchera", meter: "3/4", bpm: "100–180", feel: "Corcheas", accent: "El 1 (bajo)", technique: "Bajo–acorde–acorde", chords: "I–IV–V", patterns: ["vals-ranchero", "vals"] },
   { genre: "Norteño / corrido", meter: "2/4", bpm: "100–130", feel: "Corcheas", accent: "Cada pulso (bajo)", technique: "Polka: bajo alternado abajo, acorde arriba", chords: "I–V, I–IV–V", patterns: ["polka"] },
