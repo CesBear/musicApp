@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useRef } from "react"
+import { useState } from "react"
 import dynamic from "next/dynamic"
 import { DEGREE_COLORS } from "@/data/scales"
 
@@ -12,7 +12,6 @@ const ACCEPTED = ".gp,.gp3,.gp4,.gp5,.gpx"
 export default function LectorPage() {
   const [file, setFile] = useState<File | null>(null)
   const [drag, setDrag] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
 
   function handleFile(f: File) {
     if (f) setFile(f)
@@ -44,13 +43,16 @@ export default function LectorPage() {
       </div>
 
       {!file ? (
-        /* Drop zone */
-        <div
-          onClick={() => inputRef.current?.click()}
+        /* Drop zone: un <label> que envuelve el input de archivo. El input queda oculto a la
+           vista pero no al teclado (Tab lo enfoca, Enter/Espacio abre el selector); el foco se
+           ve en el borde de la zona (.mc-dropzone en globals.css). */
+        <label
+          className="mc-dropzone"
           onDragOver={e => { e.preventDefault(); setDrag(true) }}
           onDragLeave={() => setDrag(false)}
           onDrop={onDrop}
           style={{
+            position: "relative",
             border: `2px dashed ${drag ? DEGREE_COLORS[0] : "rgba(255,255,255,0.203)"}`,
             borderRadius: 14,
             padding: "60px 24px",
@@ -61,7 +63,7 @@ export default function LectorPage() {
           }}
         >
           {/* Icon */}
-          <svg width="48" height="48" viewBox="0 0 48 48" fill="none" style={{ opacity: 0.45 }}>
+          <svg width="48" height="48" viewBox="0 0 48 48" fill="none" style={{ opacity: 0.45 }} aria-hidden="true">
             <rect x="8" y="6" width="24" height="36" rx="3" stroke="currentColor" strokeWidth="2"/>
             <path d="M32 6 L40 14 L32 14 Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/>
             <rect x="32" y="6" width="8" height="8" rx="1" stroke="currentColor" strokeWidth="1.5"/>
@@ -70,23 +72,22 @@ export default function LectorPage() {
             <line x1="14" y1="32" x2="22" y2="32" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
           </svg>
 
-          <div style={{ textAlign: "center" }}>
-            <p style={{ fontSize: 15, color: "#fff", fontWeight: 500, margin: 0 }}>
+          <span style={{ display: "block", textAlign: "center" }}>
+            <span style={{ display: "block", fontSize: 15, color: "#fff", fontWeight: 500 }}>
               Arrastra tu archivo Guitar Pro aquí
-            </p>
-            <p style={{ fontSize: 12, color: "rgba(255,255,255,0.56)", margin: "6px 0 0", fontFamily: "var(--font-mono)" }}>
+            </span>
+            <span style={{ display: "block", fontSize: 12, color: "rgba(255,255,255,0.56)", marginTop: 6, fontFamily: "var(--font-mono)" }}>
               o haz click para buscar — .gp .gp3 .gp4 .gp5 .gpx
-            </p>
-          </div>
+            </span>
+          </span>
 
           <input
-            ref={inputRef}
             type="file"
             accept={ACCEPTED}
-            style={{ display: "none" }}
+            className="sr-only"
             onChange={e => { if (e.target.files?.[0]) handleFile(e.target.files[0]) }}
           />
-        </div>
+        </label>
       ) : (
         <GuitarProViewer file={file} onClear={() => setFile(null)} />
       )}

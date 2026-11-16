@@ -51,20 +51,31 @@ export default function RegisterPage() {
     setError(null)
     setLoading(true)
 
-    const res = await fetch("/api/register", {
-      method:  "POST",
-      headers: { "Content-Type": "application/json" },
-      body:    JSON.stringify({ name, email, password, code }),
-    })
-    const data = await res.json()
+    try {
+      const res = await fetch("/api/register", {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify({ name, email, password, code }),
+      })
+      const data = await res.json().catch(() => ({}))
 
-    if (!res.ok) {
-      setError(data.error ?? "No se pudo crear la cuenta.")
-      setLoading(false)
-      return
+      if (!res.ok) {
+        setError(data.error ?? "No se pudo crear la cuenta.")
+        setLoading(false)
+        return
+      }
+
+      // redirect: false → si el inicio de sesión falla se avisa aquí en vez de caer en /login?error=…
+      const login = await signIn("credentials", { email, password, redirect: false })
+      if (login?.ok && !login.error) {
+        window.location.assign("/escalas")
+        return
+      }
+      setError("Tu cuenta se creó, pero no se pudo iniciar sesión. Entrá desde el login.")
+    } catch {
+      setError("No se pudo conectar con el servidor. Probá de nuevo.")
     }
-
-    await signIn("credentials", { email, password, callbackUrl: "/escalas" })
+    setLoading(false)
   }
 
   return (
@@ -87,29 +98,38 @@ export default function RegisterPage() {
           </div>
         </div>
 
-        <form className="mc-login-card-v2" onSubmit={handleSubmit}>
+        <form className="mc-login-card-v2" onSubmit={handleSubmit} aria-busy={loading}>
           <div className="mc-login-field-v2">
-            <span className="mc-login-field-icon"><UserIcon /></span>
-            <input type="text" placeholder="nombre" value={name} onChange={e => setName(e.target.value)} required />
+            <label htmlFor="register-name" className="sr-only">Nombre</label>
+            <span className="mc-login-field-icon" aria-hidden="true"><UserIcon /></span>
+            <input id="register-name" name="name" type="text" placeholder="nombre" autoComplete="name"
+              value={name} onChange={e => setName(e.target.value)} required />
           </div>
           <div className="mc-login-field-v2">
-            <span className="mc-login-field-icon"><MailIcon /></span>
-            <input type="email" placeholder="email" value={email} onChange={e => setEmail(e.target.value)} required />
+            <label htmlFor="register-email" className="sr-only">Email</label>
+            <span className="mc-login-field-icon" aria-hidden="true"><MailIcon /></span>
+            <input id="register-email" name="email" type="email" placeholder="email" autoComplete="email"
+              value={email} onChange={e => setEmail(e.target.value)} required />
           </div>
           <div className="mc-login-field-v2">
-            <span className="mc-login-field-icon"><LockIcon /></span>
-            <input type="password" placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} required />
+            <label htmlFor="register-password" className="sr-only">Contraseña</label>
+            <span className="mc-login-field-icon" aria-hidden="true"><LockIcon /></span>
+            <input id="register-password" name="password" type="password" placeholder="••••••••" autoComplete="new-password"
+              value={password} onChange={e => setPassword(e.target.value)} required />
           </div>
           <div className="mc-login-field-v2">
-            <span className="mc-login-field-icon"><TicketIcon /></span>
-            <input type="text" placeholder="código de invitación" value={code} onChange={e => setCode(e.target.value)} required />
+            <label htmlFor="register-code" className="sr-only">Código de invitación</label>
+            <span className="mc-login-field-icon" aria-hidden="true"><TicketIcon /></span>
+            <input id="register-code" name="invite-code" type="text" placeholder="código de invitación" autoComplete="off"
+              autoCapitalize="none" spellCheck={false}
+              value={code} onChange={e => setCode(e.target.value)} required />
           </div>
 
-          {error && <div className="mc-login-error">{error}</div>}
+          {error && <div className="mc-login-error" role="alert">{error}</div>}
 
           <button type="submit" className="mc-login-submit-v2" disabled={loading}>
             {loading ? "Creando cuenta…" : "Crear cuenta"}
-            {!loading && <span style={{ marginLeft: 4 }}><ArrowIcon /></span>}
+            {!loading && <span style={{ marginLeft: 4 }} aria-hidden="true"><ArrowIcon /></span>}
           </button>
         </form>
 

@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react"
 import { playTone, playGuitarString } from "@/lib/audio"
 import { getPracticeSessions, addPracticeSession, deletePracticeSession, type PracticeSession } from "@/lib/storage"
+import { localDayKey } from "@/lib/dates"
 import Metronome from "@/components/Metronome"
 import TabDiagram, { type TabExercise } from "@/components/TabDiagram"
 import {
@@ -22,6 +23,70 @@ const nowMs = () => Date.now()
 const noopSubscribe = () => () => {}
 const savedLen = (): 60 | 30 => {
   try { return localStorage.getItem(LEN_KEY) === "30" ? 30 : 60 } catch { return 60 }
+}
+// Día del mes para la frase del día. El servidor (UTC) puede ir en otro día que el alumno:
+// se hidrata con 0 y luego se pone la del día local, sin desajuste de hidratación.
+const dayOfMonth = () => new Date().getDate()
+const serverDayOfMonth = () => 0
+
+// ─── Temporizador de la sesión ────────────────────────────────────────────────
+// Vive fuera del componente y se copia en sessionStorage: sobrevive a ir a otra página
+// (Escalas, Rasgueos…) y volver, o a recargar. El servidor y la hidratación usan TIMER0.
+
+type Timer = {
+  hour:     number | null   // hora abierta (null = la siguiente pendiente)
+  blockIdx: number
+  running:  boolean
+  endAt:    number          // Date.now() en que termina el bloque actual, si corre
+  left:     number | null   // segundos que le quedaban al bloque al pausar; null = bloque sin empezar
+  finished: boolean
+}
+const TIMER_KEY = "mm-workout-timer"
+const TIMER0: Timer = { hour: null, blockIdx: 0, running: false, endAt: 0, left: null, finished: false }
+
+function parseTimer(raw: string | null): Timer {
+  try {
+    const t = raw ? JSON.parse(raw) : null
+    const plan = WORKOUT_PLAN.find(p => p.hour === t?.hour)
+    if (!plan) return TIMER0
+    const valid = Number.isInteger(t.blockIdx) && t.blockIdx >= 0 && t.blockIdx < plan.session.blocks.length
+      && typeof t.running === "boolean" && typeof t.finished === "boolean" && Number.isFinite(t.endAt)
+      && (t.left === null || Number.isFinite(t.left))
+    return valid
+      ? { hour: plan.hour, blockIdx: t.blockIdx, running: t.running, endAt: t.endAt, left: t.left, finished: t.finished }
+      : { ...TIMER0, hour: plan.hour }
+  } catch { return TIMER0 }
+}
+
+let timerState: Timer | null = null   // null = todavía sin leer de sessionStorage
+const timerListeners = new Set<() => void>()
+const subscribeTimer = (cb: () => void) => { timerListeners.add(cb); return () => { timerListeners.delete(cb) } }
+const serverTimer = () => TIMER0
+function getTimer(): Timer {
+  if (timerState === null) {
+    let raw: string | null = null
+    try { raw = sessionStorage.getItem(TIMER_KEY) } catch { /* sin sessionStorage: solo en memoria */ }
+    timerState = parseTimer(raw)
+  }
+  return timerState
+}
+function setTimer(t: Timer) {
+  timerState = t
+  try { sessionStorage.setItem(TIMER_KEY, JSON.stringify(t)) } catch { /**/ }
+  timerListeners.forEach(l => l())
+}
+
+// Lleva el temporizador hasta `now`. Si acabaron uno o varios bloques (la pestaña estuvo
+// dormida o el alumno volvió de otra página) pasa al que toca sin perder el tiempo sobrante.
+function advanceTimer(t: Timer, secsOf: (i: number) => number, count: number, now: number): Timer {
+  if (!t.running) return t
+  let { blockIdx, endAt } = t
+  while (Math.round((endAt - now) / 1000) <= 0) {
+    if (blockIdx + 1 >= count) return { ...t, blockIdx, running: false, finished: true, left: 0 }
+    blockIdx++
+    endAt += secsOf(blockIdx) * 1000
+  }
+  return blockIdx === t.blockIdx ? t : { ...t, blockIdx, endAt, left: null }
 }
 
 const fmt = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.max(0, Math.floor(sec % 60))).padStart(2, "0")}`
@@ -108,9 +173,10 @@ function Exercise({ exercise }: { exercise: TabExercise }) {
       <TabDiagram exercise={exercise} bpm={bpm} />
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <span className="mc-eyebrow">Tempo</span>
-        <button className="mm-step-btn" onClick={() => setBpm(b => Math.max(30, b - 5))}>−5</button>
-        <input type="range" min={30} max={180} value={bpm} onChange={e => setBpm(+e.target.value)} className="mc-slider" style={{ maxWidth: 200 }} />
-        <button className="mm-step-btn" onClick={() => setBpm(b => Math.min(180, b + 5))}>+5</button>
+        <button className="mm-step-btn" aria-label="Bajar 5 BPM" onClick={() => setBpm(b => Math.max(30, b - 5))}>−5</button>
+        <input type="range" min={30} max={180} value={bpm} onChange={e => setBpm(+e.target.value)} className="mc-slider" style={{ maxWidth: 200 }}
+          aria-label={`Tempo de «${exercise.title}»`} aria-valuetext={`${bpm} BPM`} />
+        <button className="mm-step-btn" aria-label="Subir 5 BPM" onClick={() => setBpm(b => Math.min(180, b + 5))}>+5</button>
         <span style={{ fontFamily: "var(--font-mono)", fontSize: 13, color: "var(--text-1)", minWidth: 64 }}>{bpm} BPM</span>
       </div>
     </div>
@@ -129,8 +195,11 @@ function BlockBody({ block }: { block: SessionBlock }) {
       )}
       {block.exercise && <Exercise key={block.exercise.id} exercise={block.exercise} />}
       {block.earPool && <EarTrainer key={block.earPool.join(",")} pool={block.earPool} />}
+      {/* En otra pestaña: el temporizador y su campana siguen corriendo mientras miras la referencia */}
       {block.link && (
-        <a href={block.link.href} className="mc-btn-ghost" style={{ alignSelf: "flex-start", textDecoration: "none" }}>
+        <a href={block.link.href} target="_blank" rel="noopener" className="mc-btn-ghost"
+          style={{ alignSelf: "flex-start", textDecoration: "none" }}
+          aria-label={`${block.link.label.replace(/\s*→$/, "")} (se abre en otra pestaña)`} title="Se abre en otra pestaña">
           {block.link.label}
         </a>
       )}
@@ -143,23 +212,27 @@ function BlockBody({ block }: { block: SessionBlock }) {
 export default function EntrenamientoPage() {
   const [sessions, setSessions]     = useState<PracticeSession[]>([])
   const [loaded, setLoaded]         = useState(false)
-  const [optimistic, setOptimistic] = useState<Set<string>>(new Set())
+  const [loadError, setLoadError]   = useState(false)
   const [pending, setPending]       = useState<Set<string>>(new Set())
-  const [chosenHour, setChosenHour] = useState<number | null>(null)
+  const [saveError, setSaveError]   = useState<string | null>(null)
   // Duración preferida: localStorage vía useSyncExternalStore (en el servidor, 60).
   const savedLenValue = useSyncExternalStore(noopSubscribe, savedLen, () => 60 as const)
   const [lenOverride, setLenOverride] = useState<60 | 30 | null>(null)
   const len = lenOverride ?? savedLenValue
 
-  // Temporizador de la sesión
-  const [running, setRunning]   = useState(false)
-  const [blockIdx, setBlockIdx] = useState(0)
-  const [remaining, setRemaining] = useState<number | null>(null)   // null = bloque sin empezar
-  const [finished, setFinished] = useState(false)
-  const endAtRef = useRef(0)
+  // Temporizador de la sesión (hora abierta incluida); `now` lo actualiza el tic mientras corre
+  const timer = useSyncExternalStore(subscribeTimer, getTimer, serverTimer)
+  const { running, blockIdx, finished } = timer
+  const [now, setNow] = useState(0)
+  const dayNum = useSyncExternalStore(noopSubscribe, dayOfMonth, serverDayOfMonth)
 
   useEffect(() => {
-    getPracticeSessions().then(setSessions).catch(() => {}).finally(() => setLoaded(true))
+    let alive = true
+    getPracticeSessions()
+      .then(data => { if (alive && Array.isArray(data)) setSessions(data) })
+      .catch(() => { if (alive) setLoadError(true) })
+      .finally(() => { if (alive) setLoaded(true) })
+    return () => { alive = false }
   }, [])
 
 
@@ -172,94 +245,104 @@ export default function EntrenamientoPage() {
     return m
   }, [sessions])
 
-  const isDone = useCallback((p: PlannedSession) =>
-    optimistic.has(p.tag) || tagToIds.has(p.tag) || tagToIds.has(p.legacyTag), [optimistic, tagToIds])
+  const isDone = useCallback((p: PlannedSession) => tagToIds.has(p.tag) || tagToIds.has(p.legacyTag), [tagToIds])
 
   const doneCount = WORKOUT_PLAN.filter(isDone).length
   const nextPending = WORKOUT_PLAN.find(p => !isDone(p)) ?? null
-  const current = WORKOUT_PLAN.find(p => p.hour === chosenHour) ?? nextPending ?? WORKOUT_PLAN[0]
+  const current = WORKOUT_PLAN.find(p => p.hour === timer.hour) ?? nextPending ?? WORKOUT_PLAN[0]
   const blocks = current.session.blocks
   const blockSecs = (i: number) => blockMinutes(blocks[i], len) * 60
 
   // Al cambiar de sesión o de duración, el temporizador vuelve al inicio.
-  const resetTimer = () => { setRunning(false); setFinished(false); setBlockIdx(0); setRemaining(null) }
-  const left = remaining ?? blockSecs(blockIdx)
+  const resetTimer = (hour: number | null) => setTimer({ ...TIMER0, hour })
+  // Segundos que le quedan al bloque: si corre, hasta endAt; si no, lo que quedaba al pausar
+  const leftAt = (t: Timer, at: number) => t.running && at > 0
+    ? Math.min(blockSecs(t.blockIdx), Math.max(0, Math.round((t.endAt - at) / 1000)))
+    : t.left ?? blockSecs(t.blockIdx)
+  const left = leftAt(timer, now)
 
   useEffect(() => {
     if (!running) return
-    const id = setInterval(() => {
-      const secsLeft = Math.round((endAtRef.current - nowMs()) / 1000)
-      if (secsLeft > 0) { setRemaining(secsLeft); return }
-      setBlockIdx(i => {
-        const next = i + 1
-        if (next >= blocks.length) {
-          chime(true); setRunning(false); setFinished(true); setRemaining(0)
-          return i
-        }
-        chime(false)
-        const secs = blockMinutes(blocks[next], len) * 60
-        endAtRef.current = nowMs() + secs * 1000
-        setRemaining(secs)
-        return next
-      })
-    }, 250)
-    return () => clearInterval(id)
+    const secsOf = (i: number) => blockMinutes(blocks[i], len) * 60
+    // Se calcula el siguiente estado y luego se hacen los efectos (campana, guardar), nunca
+    // dentro de un updater de setState: StrictMode los llama dos veces.
+    const tick = () => {
+      const t = getTimer()
+      const at = nowMs()
+      const next = advanceTimer(t, secsOf, blocks.length, at)
+      setNow(at)
+      if (next === t) return
+      setTimer(next)
+      chime(next.finished)
+    }
+    const first = setTimeout(tick, 0)
+    const id = setInterval(tick, 250)
+    return () => { clearTimeout(first); clearInterval(id) }
   }, [running, blocks, len])
 
+  // Los manejadores leen el temporizador vigente (getTimer), no el del último render
   const startPause = () => {
-    if (running) { setRunning(false); return }
-    if (finished) { setFinished(false); setBlockIdx(0); endAtRef.current = nowMs() + blockSecs(0) * 1000; setRemaining(blockSecs(0)) }
-    else endAtRef.current = nowMs() + left * 1000
-    setRunning(true)
+    const t = getTimer(), at = nowMs()
+    if (t.running) { setTimer({ ...t, running: false, left: leftAt(t, at) }); return }
+    if (t.finished) setTimer({ ...TIMER0, hour: current.hour, running: true, endAt: at + blockSecs(0) * 1000, left: blockSecs(0) })
+    else setTimer({ ...t, hour: current.hour, running: true, endAt: at + leftAt(t, at) * 1000 })
+    setNow(at)
   }
 
   const goToBlock = (i: number) => {
-    setBlockIdx(i); setFinished(false)
-    const secs = blockSecs(i)
-    setRemaining(secs)
-    endAtRef.current = nowMs() + secs * 1000
+    const at = nowMs(), secs = blockSecs(i)
+    setTimer({ ...getTimer(), hour: current.hour, blockIdx: i, finished: false, left: secs, endAt: at + secs * 1000 })
+    setNow(at)
   }
 
   const totalLeft = left + blocks.slice(blockIdx + 1).reduce((a, _, k) => a + blockSecs(blockIdx + 1 + k), 0)
 
-  const toggleDone = useCallback(async (p: PlannedSession) => {
+  const toggleDone = async (p: PlannedSession) => {
     if (pending.has(p.tag)) return
-    setChosenHour(p.hour)   // la sesión se queda abierta; "Siguiente" lleva a la próxima
+    const t = getTimer()
+    if (t.hour !== p.hour) setTimer({ ...t, hour: p.hour })   // la sesión se queda abierta; "Siguiente" lleva a la próxima
+    const wasDone = isDone(p)
     setPending(prev => new Set(prev).add(p.tag))
+    setSaveError(null)
     try {
-      if (isDone(p)) {
+      if (wasDone) {
         const ids = [...(tagToIds.get(p.tag) ?? []), ...(tagToIds.get(p.legacyTag) ?? [])]
-        await Promise.all(ids.map(id => deletePracticeSession(id)))
-        setSessions(prev => prev.filter(s => s.what !== p.tag && s.what !== p.legacyTag))
-        setOptimistic(prev => { const n = new Set(prev); n.delete(p.tag); return n })
+        const results = await Promise.allSettled(ids.map(id => deletePracticeSession(id)))
+        const gone = new Set(ids.filter((_, k) => results[k].status === "fulfilled"))
+        setSessions(prev => prev.filter(s => !gone.has(s.id)))
+        if (gone.size < ids.length) throw new Error("no se borró")
       } else {
-        setOptimistic(prev => new Set(prev).add(p.tag))
+        // Solo queda marcada si se guardó de verdad
         const entry = await addPracticeSession({
-          date:         new Date().toISOString().slice(0, 10),
+          date:         localDayKey(),
           duration_min: len,
           what:         p.tag,
           notes:        `30 Horas · Hora ${p.hour} · ${p.cat.title}: ${p.session.title}`,
           bpm:          null,
           mood:         null,
         })
+        if (!entry || typeof entry.id !== "string") throw new Error("respuesta inválida")
         setSessions(prev => [entry, ...prev])
       }
     } catch {
-      setOptimistic(prev => { const n = new Set(prev); n.delete(p.tag); return n })
+      setSaveError(wasDone
+        ? "No se pudo desmarcar la hora. Inténtalo de nuevo."
+        : "No se pudo guardar: la hora no quedó marcada. Revisa tu conexión e inténtalo de nuevo.")
     } finally {
       setPending(prev => { const n = new Set(prev); n.delete(p.tag); return n })
     }
-  }, [pending, isDone, tagToIds, len])
+  }
 
   const playerRef = useRef<HTMLDivElement>(null)
   const openHour = (hour: number) => {
-    if (hour !== current.hour) resetTimer()
-    setChosenHour(hour)
+    setSaveError(null)
+    if (hour !== current.hour) resetTimer(hour)
+    else if (getTimer().hour !== hour) setTimer({ ...getTimer(), hour })
     requestAnimationFrame(() => playerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }))
   }
 
   const setLength = (v: 60 | 30) => {
-    if (v !== len) resetTimer()
+    if (v !== len) resetTimer(getTimer().hour)
     setLenOverride(v)
     try { localStorage.setItem(LEN_KEY, String(v)) } catch { /**/ }
   }
@@ -267,7 +350,7 @@ export default function EntrenamientoPage() {
   const color = current.cat.color
   const done = isDone(current)
   const pct = Math.round((doneCount / TOTAL_WORKOUT_HOURS) * 100)
-  const quote = WORKOUT_QUOTES[new Date().getDate() % WORKOUT_QUOTES.length]
+  const quote = WORKOUT_QUOTES[dayNum % WORKOUT_QUOTES.length]
 
   return (
     <div className="flex flex-col gap-8">
@@ -290,7 +373,7 @@ export default function EntrenamientoPage() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
               <span className="mc-eyebrow">Tu progreso</span>
               <span style={{ fontFamily: "var(--font-mono)", fontSize: 13, color: "var(--text-1)" }}>
-                {loaded ? `${doneCount} / ${TOTAL_WORKOUT_HOURS} h` : "…"}
+                {loadError ? "sin datos" : loaded ? `${doneCount} / ${TOTAL_WORKOUT_HOURS} h` : "…"}
               </span>
             </div>
             <div className="mm-bar"><div style={{ width: `${pct}%` }} /></div>
@@ -344,7 +427,7 @@ export default function EntrenamientoPage() {
           {/* Controles */}
           <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 18 }}>
             <button onClick={startPause} className="mc-play-btn">
-              {running ? "❚❚ Pausa" : finished ? "↻ Reiniciar" : blockIdx === 0 && remaining === null ? "▶ Iniciar sesión" : "▶ Continuar"}
+              {running ? "❚❚ Pausa" : finished ? "↻ Reiniciar" : blockIdx === 0 && timer.left === null ? "▶ Iniciar sesión" : "▶ Continuar"}
             </button>
             <div style={{ fontFamily: "var(--font-mono)", fontVariantNumeric: "tabular-nums" }}>
               <span style={{ fontSize: 26, color: "#fff" }}>{fmt(left)}</span>
@@ -401,13 +484,14 @@ export default function EntrenamientoPage() {
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <button onClick={() => toggleDone(current)} disabled={pending.has(current.tag)}
               className={done ? "mc-btn-ghost" : "mc-play-btn"} style={{ opacity: pending.has(current.tag) ? 0.5 : 1 }}>
-              {done ? "✓ Hecha · deshacer" : `✓ Marcar hora ${current.hour} como hecha`}
+              {pending.has(current.tag) ? "Guardando…" : done ? "✓ Hecha · deshacer" : `✓ Marcar hora ${current.hour} como hecha`}
             </button>
             {done && nextPending && (
               <button onClick={() => openHour(nextPending.hour)} className="mc-play-btn">
                 Siguiente: hora {nextPending.hour} →
               </button>
             )}
+            {saveError && <p role="alert" style={{ margin: 0, fontSize: 13, color: "oklch(0.76 0.17 25)" }}>{saveError}</p>}
           </div>
         </div>
       </div>
@@ -437,7 +521,9 @@ export default function EntrenamientoPage() {
                       <span style={{ display: "block", fontSize: 11, fontFamily: "var(--font-mono)", letterSpacing: "0.06em", textTransform: "uppercase", color: p.cat.color }}>
                         {p.cat.title}
                       </span>
-                      <span style={{ display: "block", fontSize: 13.5, color: d ? "var(--text-3)" : "var(--text-1)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      {/* Hasta 2 líneas: un título largo no fija el ancho mínimo de la columna */}
+                      <span style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", overflowWrap: "break-word",
+                        fontSize: 13.5, lineHeight: 1.3, color: d ? "var(--text-3)" : "var(--text-1)" }}>
                         {p.session.title}
                       </span>
                     </span>

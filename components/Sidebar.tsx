@@ -3,8 +3,9 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { signOut, useSession } from "next-auth/react"
-import { getPracticeSessions } from "@/lib/storage"
-import { useEffect, useState } from "react"
+import { getPracticeSessions, type PracticeSession } from "@/lib/storage"
+import { localDayKey, lastDays, practiceStats } from "@/lib/dates"
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { DEGREE_COLORS } from "@/data/scales"
 import AmpPanel from "@/components/AmpPanel"
 
@@ -126,62 +127,55 @@ const NAV = [
   { href: "/progreso",        label: "Mi Progreso",          icon: Icon.progress },
 ]
 
-const STORAGE_KEY = "mc_practice_days"
+// lib/storage.ts lo emite al guardar o borrar una sesión de práctica.
+const PRACTICE_CHANGED = "mm:practice-changed"
+const noopSubscribe = () => () => {}
+// El servidor no sabe qué día es para el alumno (su zona horaria): null hasta hidratar.
+const serverToday = () => null
 
-function getTodayKey() {
-  return new Date().toISOString().slice(0, 10) // "2026-05-20"
+// Item activo también en las subpáginas (/material/tapping-1 → Material).
+function isActive(pathname: string, href: string) {
+  return pathname === href || (href !== "/" && pathname.startsWith(href + "/"))
 }
 
-function usePracticeStreak() {
-  const [days,    setDays]    = useState<string[]>([])
-  const [streak,  setStreak]  = useState(0)
-  const [weekMin, setWeekMin] = useState(0)
+// Sesiones de práctica; se vuelven a pedir al registrar/borrar una y al volver a la pestaña.
+function usePracticeSessions() {
+  const [sessions, setSessions] = useState<PracticeSession[] | null>(null)
 
   useEffect(() => {
-    getPracticeSessions().then(data => {
-      const uniqueDays = [...new Set(data.map(s => s.date))].sort().reverse()
-      setDays(uniqueDays)
-
-      // Streak: consecutive days ending today
-      let s = 0, cursor = getTodayKey()
-      const daySet = new Set(uniqueDays)
-      while (daySet.has(cursor)) {
-        s++
-        const d = new Date(cursor); d.setDate(d.getDate() - 1)
-        cursor = d.toISOString().slice(0, 10)
-      }
-      setStreak(s)
-
-      // Week minutes
-      const weekStart = new Date(); weekStart.setDate(weekStart.getDate() - 6)
-      const wk = weekStart.toISOString().slice(0, 10)
-      const wMins = data.filter(s => s.date >= wk).reduce((a, s) => a + s.duration_min, 0)
-      setWeekMin(wMins)
-    })
+    let alive = true, last = 0
+    const load = () => {
+      const req = ++last
+      getPracticeSessions()
+        .then(data => { if (alive && req === last && Array.isArray(data)) setSessions(data) })
+        .catch(() => { /* sin conexión: se quedan los datos de la última carga */ })
+    }
+    const onVisible = () => { if (document.visibilityState === "visible") load() }
+    load()
+    window.addEventListener(PRACTICE_CHANGED, load)
+    document.addEventListener("visibilitychange", onVisible)
+    return () => {
+      alive = false
+      window.removeEventListener(PRACTICE_CHANGED, load)
+      document.removeEventListener("visibilitychange", onVisible)
+    }
   }, [])
 
-  return { days, streak, weekMin }
-}
-
-function buildGrid(days: string[]) {
-  const daySet = new Set(days)
-  const result = []
-  for (let i = 27; i >= 0; i--) {
-    const d = new Date()
-    d.setDate(d.getDate() - i)
-    const key = d.toISOString().slice(0, 10)
-    const filled = daySet.has(key)
-    const isToday = i === 0
-    result.push({ filled, isToday })
-  }
-  return result
+  return sessions
 }
 
 export default function Sidebar() {
   const pathname = usePathname()
   const { data: session } = useSession()
-  const { days, streak, weekMin } = usePracticeStreak()
-  const grid = buildGrid(days)
+  const sessions = usePracticeSessions()
+  const today = useSyncExternalStore(noopSubscribe, localDayKey, serverToday)
+  const stats = useMemo(() => (sessions && today ? practiceStats(sessions, today) : null), [sessions, today])
+  const streak  = stats?.streak ?? 0
+  const weekMin = stats?.weekMinutes ?? 0
+  // Últimas 4 semanas; la última casilla es hoy
+  const grid = today
+    ? lastDays(28, today).map(day => !!stats?.minutesByDay.has(day))
+    : Array<boolean>(28).fill(false)
 
   const userName  = session?.user?.name  ?? "—"
   const userInitial = userName.charAt(0).toUpperCase()
@@ -207,7 +201,7 @@ export default function Sidebar() {
 
       <nav className="mc-nav">
         {NAV.map((item) => {
-          const active = pathname === item.href
+          const active = isActive(pathname, item.href)
           const IconC = item.icon
           return (
             <Link key={item.href} href={item.href}
@@ -230,8 +224,8 @@ export default function Sidebar() {
           </span>
         </div>
         <div className="mc-practice-grid">
-          {grid.map((cell, i) => (
-            <div key={i} className={`mc-practice-cell ${cell.filled ? "filled" : ""} ${cell.isToday ? "recent" : ""}`} />
+          {grid.map((filled, i) => (
+            <div key={i} className={`mc-practice-cell ${filled ? "filled" : ""} ${i === grid.length - 1 ? "recent" : ""}`} />
           ))}
         </div>
         <div className="mc-practice-foot">

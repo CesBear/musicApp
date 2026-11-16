@@ -187,7 +187,7 @@ const EX = {
   },
   cejillaBm: {
     id: "cejilla-bm", title: "Cejilla de Bm en Bm – G – D – A", bpmHint: 60, subdivision: 1, beatsPerGroup: 4,
-    desc: "vi–IV–I–V de Re mayor. Bm es la cejilla con forma de La en el traste 2.",
+    desc: "vi–IV–I–V de Re mayor. Bm es la cejilla con forma de La menor (Am) en el traste 2.",
     steps: [BM_BARRE, BM_BARRE, G_OPEN, G_OPEN, D_OPEN, D_OPEN, A_OPEN, A_OPEN],
   },
   powerRiff: {
@@ -229,7 +229,8 @@ const EX = {
   lectura1: {
     id: "lectura-1", title: "Frase de lectura #1 · Sol mayor", bpmHint: 70,
     desc: "Léela 30 segundos con la vista antes de tocar.",
-    steps: line([[1, 3], [1, 5], [2, 4], [2, 5], [1, 5], [1, 3], [0, 5], [0, 3], [1, 3], [2, 2], [2, 5], [1, 3]]),
+    // Cierra con el arpegio de Sol (Sol–Si–Re–Sol) y termina en la tónica
+    steps: line([[1, 3], [1, 5], [2, 4], [2, 5], [1, 5], [1, 3], [0, 5], [0, 3], [0, 3], [1, 2], [1, 5], [2, 5]]),
   },
   lectura2: {
     id: "lectura-2", title: "Frase de lectura #2 · Sol mayor, dos compases", bpmHint: 70,
@@ -295,11 +296,13 @@ const EX = {
   },
   doubleStops: {
     id: "double-stops", title: "Double stops en La menor", bpmHint: 75, subdivision: 1, beatsPerGroup: 4,
-    desc: "Dos cuerdas a la vez con un dedo o dos. El último entra con slide.",
+    desc: "Dos cuerdas a la vez con un dedo o dos. El segundo entra con slide (5→8 en las cuerdas 2 y 1).",
+    // El slide va donde las dos notas se mueven igual (+3 en ambas cuerdas: Mi+La → Sol+Do); de
+    // Sol 5/Si 5 a Sol 7/Si 8 no se puede deslizar (una cuerda sube 2 trastes y la otra 3).
     steps: [
-      chord([null, null, null, null, 5, 5]), chord([null, null, null, null, 8, 8]),
+      chord([null, null, null, null, 5, 5]), { ...chord([null, null, null, null, 8, 8]), tie: "s" },
       chord([null, null, null, 7, 8, null]), chord([null, null, null, 5, 5, null]),
-      chord([null, null, null, 5, 5, null]), { ...chord([null, null, null, 7, 8, null]), tie: "s" },
+      chord([null, null, null, 5, 5, null]), chord([null, null, null, 7, 8, null]),
       chord([null, null, null, 5, 5, null]), rest,
     ],
   },
@@ -571,7 +574,7 @@ export const WORKOUT_CATEGORIES: WorkoutCategory[] = [
             do: "Dos compases con saltos. Identifica los patrones antes de tocar.",
             goal: "Dos pasadas sin detenerte a 70 BPM." },
           { min: 25, title: "Lector GP", link: { href: "/lector", label: "Abrir el Lector GP →" },
-            do: "Abre un archivo Guitar Pro que no conozcas, ponlo al 60% del tempo y tócalo de principio a fin sin parar.",
+            do: "Abre un archivo Guitar Pro que no conozcas, pon el metrónomo al 60% del tempo de la partitura y tócalo de principio a fin sin parar.",
             goal: "Terminar la pieza sin detenerte." },
           { min: 10, title: "Repite", do: "Toca la misma pieza otra vez. La lectura mejora repitiendo, no solo leyendo cosas nuevas." },
         ],

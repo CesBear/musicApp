@@ -1,38 +1,25 @@
 "use client"
 
-import { useState, useEffect, useMemo } from "react"
+import { useState, useEffect, useMemo, useSyncExternalStore } from "react"
 import { type PracticeSession, getPracticeSessions, addPracticeSession, deletePracticeSession } from "@/lib/storage"
+import { localDayKey, isDayKey, lastDays, practiceStats, sessionDayKey } from "@/lib/dates"
 import { DEGREE_COLORS } from "@/data/scales"
 
 const MOOD_LABELS = ["", "Frustrado", "Regular", "Bien", "Muy bien", "Excelente"]
 const MOOD_COLORS = ["", "#ef4444", "#f59e0b", "#60a5fa", "#34d399", DEGREE_COLORS[0]]
 
-function getTodayKey() { return new Date().toISOString().slice(0, 10) }
+const BAD = "oklch(0.74 0.17 25)"
+const noopSubscribe = () => () => {}
+// El servidor no sabe qué día es para el alumno (su zona horaria): null hasta hidratar,
+// así el HTML del servidor y la hidratación coinciden.
+const serverToday = () => null
 
-function buildCalendar(sessions: PracticeSession[]) {
-  const dayMap = new Map<string, number>()
-  for (const s of sessions) {
-    dayMap.set(s.date, (dayMap.get(s.date) ?? 0) + s.duration_min)
-  }
-  const grid = []
-  for (let i = 83; i >= 0; i--) {
-    const d = new Date(); d.setDate(d.getDate() - i)
-    const key = d.toISOString().slice(0, 10)
-    grid.push({ key, mins: dayMap.get(key) ?? 0, isToday: i === 0 })
-  }
-  return grid
-}
+const emptyForm = () => ({ date: localDayKey(), duration_min: "30", what: "", notes: "", bpm: "", mood: 3 })
+const byDayDesc = (a: PracticeSession, b: PracticeSession) =>
+  sessionDayKey(b).localeCompare(sessionDayKey(a)) || (b.created_at ?? "").localeCompare(a.created_at ?? "")
 
-function calcStreak(sessions: PracticeSession[]) {
-  const days = new Set(sessions.map(s => s.date))
-  let streak = 0
-  let cursor = getTodayKey()
-  while (days.has(cursor)) {
-    streak++
-    const d = new Date(cursor); d.setDate(d.getDate() - 1)
-    cursor = d.toISOString().slice(0, 10)
-  }
-  return streak
+function ErrorNote({ children }: { children: React.ReactNode }) {
+  return <p role="alert" style={{ margin: 0, fontSize: 13, color: BAD }}>{children}</p>
 }
 
 export default function ProgresoPage() {
@@ -40,56 +27,71 @@ export default function ProgresoPage() {
   const [loading,  setLoading]  = useState(true)
   const [saving,   setSaving]   = useState(false)
   const [showForm, setShowForm] = useState(false)
+  const [error,    setError]    = useState<string | null>(null)
+  const today = useSyncExternalStore(noopSubscribe, localDayKey, serverToday)
 
-  const [form, setForm] = useState({
-    date: getTodayKey(), duration_min: "30",
-    what: "", notes: "", bpm: "", mood: 3,
-  })
+  const [form, setForm] = useState(emptyForm)
 
-  const load = async () => {
-    setLoading(true)
-    const data = await getPracticeSessions()
-    setSessions(data.sort((a, b) => b.date.localeCompare(a.date)))
-    setLoading(false)
+  useEffect(() => {
+    let alive = true
+    getPracticeSessions()
+      .then(data => { if (alive) setSessions(Array.isArray(data) ? [...data].sort(byDayDesc) : []) })
+      .catch(() => { if (alive) setError("No se pudieron cargar tus sesiones. Recarga la página para intentarlo de nuevo.") })
+      .finally(() => { if (alive) setLoading(false) })
+    return () => { alive = false }
+  }, [])
+
+  const toggleForm = () => {
+    if (!showForm) setForm(f => ({ ...f, date: localDayKey() }))
+    setShowForm(v => !v)
   }
 
-  useEffect(() => { load() }, [])
-
   const save = async () => {
-    setSaving(true)
-    const data = await addPracticeSession({
-      date:         form.date,
-      duration_min: parseInt(form.duration_min) || 30,
-      what:         form.what || null,
-      notes:        form.notes || null,
-      bpm:          parseInt(form.bpm) || null,
-      mood:         form.mood,
-    })
-    setSessions(prev => [data, ...prev])
-    setShowForm(false)
-    setSaving(false)
-    setForm({ date: getTodayKey(), duration_min: "30", what: "", notes: "", bpm: "", mood: 3 })
+    setSaving(true); setError(null)
+    try {
+      const data = await addPracticeSession({
+        date:         isDayKey(form.date) ? form.date : localDayKey(),
+        duration_min: parseInt(form.duration_min) || 30,
+        what:         form.what || null,
+        notes:        form.notes || null,
+        bpm:          parseInt(form.bpm) || null,
+        mood:         form.mood,
+      })
+      if (!data || typeof data.id !== "string") throw new Error("respuesta inválida")
+      setSessions(prev => [data, ...prev].sort(byDayDesc))
+      setShowForm(false)
+      setForm(emptyForm())
+    } catch {
+      setError("No se pudo guardar la sesión. Revisa tu conexión e inténtalo de nuevo.")
+    } finally {
+      setSaving(false)
+    }
   }
 
   const del = async (id: string) => {
-    await deletePracticeSession(id)
-    setSessions(prev => prev.filter(s => s.id !== id))
+    setError(null)
+    try {
+      await deletePracticeSession(id)
+      setSessions(prev => prev.filter(s => s.id !== id))
+    } catch {
+      setError("No se pudo borrar la sesión. Inténtalo de nuevo.")
+    }
   }
 
-  const calendar  = useMemo(() => buildCalendar(sessions), [sessions])
-  const streak    = useMemo(() => calcStreak(sessions), [sessions])
-  const totalMins = useMemo(() => sessions.reduce((a, s) => a + s.duration_min, 0), [sessions])
+  // Misma cuenta que la barra lateral (lib/dates): días locales, últimos 7 días, racha hasta hoy
+  const stats = useMemo(() => (today ? practiceStats(sessions, today) : null), [sessions, today])
+  const streak    = stats?.streak ?? 0
+  const weekMins  = stats?.weekMinutes ?? 0
+  const weekCount = stats?.weekSessions ?? 0
+  const totalMins = stats?.totalMinutes ?? 0
+  const totalDays = stats?.practicedDays ?? 0
   const totalH    = Math.floor(totalMins / 60)
   const totalM    = totalMins % 60
-
-  const weekSessions = sessions.filter(s => {
-    const d = new Date(s.date), now = new Date()
-    const start = new Date(now); start.setDate(now.getDate() - 6)
-    return d >= start
-  })
-  const weekMins  = weekSessions.reduce((a, s) => a + s.duration_min, 0)
-  const totalDays = new Set(sessions.map(s => s.date)).size
   const avgMins   = sessions.length > 0 ? Math.round(totalMins / sessions.length) : 0
+  // Últimas 12 semanas, la última casilla es hoy (vacío hasta hidratar)
+  const calendar  = useMemo(() => today
+    ? lastDays(84, today).map(key => ({ key, mins: stats?.minutesByDay.get(key) ?? 0, isToday: key === today }))
+    : Array.from({ length: 84 }, (_, i) => ({ key: `d${i}`, mins: 0, isToday: false })), [today, stats])
 
   return (
     <div className="flex flex-col gap-8">
@@ -103,7 +105,7 @@ export default function ProgresoPage() {
           <p className="mc-lede">Registra cada sesión de práctica y ve cómo creces semana a semana.</p>
         </div>
         <div className="mc-hero-aside">
-          <button className="mc-play-btn" onClick={() => setShowForm(v => !v)}>
+          <button className="mc-play-btn" onClick={toggleForm}>
             {showForm ? "Cancelar" : "+ Registrar sesión"}
           </button>
         </div>
@@ -116,7 +118,7 @@ export default function ProgresoPage() {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 12, flex: 1 }}>
           {[
             { label: "Racha actual",   value: `${streak}d`,  sub: streak === 1 ? "1 día consecutivo" : `${streak} días consecutivos` },
-            { label: "Esta semana",    value: weekMins >= 60 ? `${Math.floor(weekMins/60)}h ${weekMins%60}m` : `${weekMins}m`, sub: `${weekSessions.length} sesiones` },
+            { label: "Esta semana",    value: weekMins >= 60 ? `${Math.floor(weekMins/60)}h ${weekMins%60}m` : `${weekMins}m`, sub: `${weekCount} sesiones` },
             { label: "Total",          value: totalH > 0 ? `${totalH}h ${totalM}m` : `${totalM}m`, sub: `${sessions.length} sesiones` },
             { label: "Promedio/sesión",value: avgMins >= 60 ? `${Math.floor(avgMins/60)}h ${avgMins%60}m` : `${avgMins}m`, sub: `${totalDays} días practicados` },
           ].map(s => (
@@ -138,7 +140,7 @@ export default function ProgresoPage() {
                   const intensity = d.mins === 0 ? 0 : d.mins < 20 ? 0.25 : d.mins < 45 ? 0.55 : 0.9
                   return (
                     <div key={d.key}
-                      title={`${d.key}: ${d.mins}min`}
+                      title={today ? `${d.key}: ${d.mins}min` : undefined}
                       style={{
                         width: 13, height: 13, borderRadius: 2,
                         background: intensity === 0
@@ -170,18 +172,18 @@ export default function ProgresoPage() {
           <p className="mc-info-label" style={{ marginBottom: 16 }}>Nueva sesión de práctica</p>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
             {[
-              { label: "Fecha",     key: "date",         placeholder: getTodayKey(), type: "date" },
+              { label: "Fecha",     key: "date",         placeholder: "", type: "date" },
               { label: "Duración (min)", key: "duration_min", placeholder: "30",     type: "number" },
               { label: "¿Qué practicaste?", key: "what",   placeholder: "Pentatónica menor, posición 1", type: "text" },
               { label: "BPM del ejercicio", key: "bpm",    placeholder: "80",        type: "number" },
             ].map(({ label, key, placeholder, type }) => (
               <div key={key}>
                 <p style={{ fontSize: 11, color: "rgba(255,255,255,0.505)", marginBottom: 5, fontFamily: "var(--font-mono)", letterSpacing: "0.1em", textTransform: "uppercase" }}>{label}</p>
-                <input type={type} placeholder={placeholder}
+                <input type={type} placeholder={placeholder} aria-label={label}
                   value={(form as Record<string, string | number>)[key] as string}
                   onChange={e => setForm(p => ({ ...p, [key]: e.target.value }))}
                   style={{ width: "100%", background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.145)",
-                    borderRadius: 10, padding: "9px 12px", color: "#fff", fontSize: 13, fontFamily: "var(--font-sans)", outline: "none" }} />
+                    borderRadius: 10, padding: "9px 12px", color: "#fff", fontSize: 13, fontFamily: "var(--font-sans)" }} />
               </div>
             ))}
           </div>
@@ -204,19 +206,23 @@ export default function ProgresoPage() {
 
           <div style={{ marginBottom: 16 }}>
             <p style={{ fontSize: 11, color: "rgba(255,255,255,0.505)", marginBottom: 5, fontFamily: "var(--font-mono)", letterSpacing: "0.1em", textTransform: "uppercase" }}>Notas</p>
-            <textarea placeholder="Qué salió bien, qué mejorar..."
+            <textarea placeholder="Qué salió bien, qué mejorar..." aria-label="Notas"
               value={form.notes} onChange={e => setForm(p => ({ ...p, notes: e.target.value }))}
               rows={3} style={{ width: "100%", background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.145)",
-                borderRadius: 10, padding: "9px 12px", color: "#fff", fontSize: 13, fontFamily: "var(--font-sans)", outline: "none", resize: "vertical" }} />
+                borderRadius: 10, padding: "9px 12px", color: "#fff", fontSize: 13, fontFamily: "var(--font-sans)", resize: "vertical" }} />
           </div>
 
-          <button className="mc-play-btn" onClick={save} disabled={saving}>{saving ? "Guardando..." : "Guardar sesión"}</button>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <button className="mc-play-btn" onClick={save} disabled={saving}>{saving ? "Guardando..." : "Guardar sesión"}</button>
+            {error && <ErrorNote>{error}</ErrorNote>}
+          </div>
         </div>
       )}
 
       {/* History */}
       <div>
         <p className="mc-info-label" style={{ marginBottom: 12 }}>Historial</p>
+        {error && !showForm && <div style={{ marginBottom: 12 }}><ErrorNote>{error}</ErrorNote></div>}
         {loading ? (
           <p style={{ color: "rgba(255,255,255,0.45)", fontSize: 13 }}>Cargando...</p>
         ) : sessions.length === 0 ? (
@@ -228,7 +234,7 @@ export default function ProgresoPage() {
             {sessions.slice(0, 20).map(s => (
               <div key={s.id} className="mc-info-card" style={{ flexDirection: "row", alignItems: "center", gap: 16, padding: "12px 16px" }}>
                 <div style={{ minWidth: 90 }}>
-                  <p style={{ fontSize: 11, color: "rgba(255,255,255,0.56)", fontFamily: "var(--font-mono)" }}>{s.date}</p>
+                  <p style={{ fontSize: 11, color: "rgba(255,255,255,0.56)", fontFamily: "var(--font-mono)" }}>{sessionDayKey(s)}</p>
                   <p style={{ fontSize: 13, fontWeight: 600, color: DEGREE_COLORS[0], fontFamily: "var(--font-mono)" }}>{s.duration_min}min</p>
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { type Lesson, type LessonMaterial, getLessons, addLesson, updateLesson, deleteLesson, getLessonMaterials } from "@/lib/storage"
 import { DEGREE_COLORS } from "@/data/scales"
 
@@ -94,13 +94,15 @@ const TEMAS: TemaArea[] = [
         fecha: "2025-11-17", fechaDisplay: "17 Nov 2025", areaId: "circulo",
         titulo: "Armaduras: #'s y b's",
         descripcion: "Para #'s: contar una 5ta justa desde la nota de partida, la alterada es la anterior a la 5ta. Para b's: contar una 4ta justa. Secuencias: F# C# G# D# A# E# B# y Bb Eb Ab Db Gb Cb Fb.",
-        archivos: ["circulo-quintas-armaduras.jpg", "circulo-quintas-visual.jpg"],
+        // Los nombres de archivo están cruzados: tonalidades-spotify.jpg es el círculo con las armaduras
+        archivos: ["circulo-quintas-visual.jpg", "tonalidades-spotify.jpg"],
       },
       {
         fecha: "2025-11-17", fechaDisplay: "17 Nov 2025", areaId: "circulo",
         titulo: "Tonalidades más usadas en música",
-        descripcion: "Gráfica de Spotify: G mayor (10.7%) y C mayor (10.2%) dominan. Le siguen D mayor, A mayor, C# mayor y F mayor.",
-        archivos: ["tonalidades-spotify.jpg"],
+        descripcion: "Gráfica de Spotify: G mayor (10.7%) y C mayor (10.2%) dominan. Le siguen D mayor, A mayor, Db mayor (C♯/D♭) y F mayor.",
+        // …y circulo-quintas-armaduras.jpg es la gráfica de Spotify
+        archivos: ["circulo-quintas-armaduras.jpg"],
       },
     ],
   },
@@ -129,7 +131,7 @@ const TEMAS: TemaArea[] = [
       {
         fecha: "2025-12-11", fechaDisplay: "11 Dic 2025", areaId: "modos",
         titulo: "Los 7 Modos Griegos",
-        descripcion: "I Jónico 1 2 3 4 5 6 7 (feliz). II Dórico 1 2 b3 4 5 6 b7 (triste-cachondo). III Frigio b2 b3. IV Lidio #4. V Mixolidio b7 (dominante). VI Eólico (menor natural). VII Locrio b2 b5 (tenso/metal).",
+        descripcion: "I Jónico 1 2 3 4 5 6 7 (feliz). II Dórico 1 2 b3 4 5 6 b7 (triste-cachondo). III Frigio 1 b2 b3 4 5 b6 b7. IV Lidio 1 2 3 #4 5 6 7. V Mixolidio 1 2 3 4 5 6 b7 (dominante). VI Eólico 1 2 b3 4 5 b6 b7 (menor natural). VII Locrio 1 b2 b3 4 b5 b6 b7 (tenso/metal).",
         archivos: ["modos-griegos-lista.jpg"],
       },
       {
@@ -170,7 +172,7 @@ const TEMAS: TemaArea[] = [
     }, {
       fecha: "2026-01-15", fechaDisplay: "15 Ene 2026", areaId: "tecnica",
       titulo: "Retros – Secuencias escalísticas",
-      descripcion: "Ejercicios de digitación sobre la escala: retros de 2, 3 y 4 notas, y desplazadas (1-3-2-4). En diesiseisavos (grupos 1-3) y tresillos/seisillos (grupo 4).",
+      descripcion: "Ejercicios de digitación sobre la escala: retros de 2, 3 y 4 notas, y desplazadas (1-3-2-4). En dieciseisavos (grupos 1-3) y tresillos/seisillos (grupo 4).",
       archivos: ["retros-digitacion.jpg"],
     }],
   },
@@ -180,7 +182,7 @@ const TEMAS: TemaArea[] = [
       {
         fecha: "2026-03-02", fechaDisplay: "2 Mar 2026", areaId: "pentatonica",
         titulo: "Pentatónica Menor – 5 posiciones",
-        descripcion: "Las 5 cajitas de la pentatónica menor a lo largo del mástil. Se deriva de la escala mayor eliminando las notas sensibles IV y VII. Generada por 5tas justas: C G D A E.",
+        descripcion: "Las 5 cajitas de la pentatónica menor a lo largo del mástil. Quitando a la escala mayor sus notas sensibles (IV y VII) queda la pentatónica mayor C D E G A, generada por 5tas justas: C G D A E. Desde su 6ª (A) salen las mismas notas = A C D E G, su relativa menor.",
         archivos: ["pentatonica-menor-5pos.jpg", "pentatonica-teoria.jpg"],
       },
       {
@@ -202,7 +204,7 @@ const TEMAS: TemaArea[] = [
     entries: [{
       fecha: "2026-03-09", fechaDisplay: "9 Mar 2026", areaId: "blues",
       titulo: "Blues pt.1 – Dominante 8 compases",
-      descripcion: "Forma: |A7|D7|A7|/|E7|D7|A7|E7|| con turnaround. G7 = Mixolidio. Rítmica con shuffle (corcheas swingueadas) en A7. Pentatónica de C: C D E G A.",
+      descripcion: "Forma: |A7|D7|A7|A7|E7|D7|A7|E7| (8 compases; el E7 final es el turnaround). G7 = Mixolidio. Rítmica con shuffle (corcheas swingueadas) en A7. Pentatónica de C: C D E G A.",
       archivos: ["blues-pt1.jpg"],
     }],
   },
@@ -211,7 +213,7 @@ const TEMAS: TemaArea[] = [
     entries: [{
       fecha: "2026-05-12", fechaDisplay: "12 May 2026", areaId: "repertorio",
       titulo: "Carín León – Despídase Bien",
-      descripcion: "Tonalidad D mayor. Verso: |D|A|Em|Bm-A|. Pre-coro: |D|A|Em|D-F#7|. Coro: |Bm|F#m|G|C#°-F#7|. Análisis con grados romanos (I, II, III, V, VI).",
+      descripcion: "Tonalidad D mayor. Verso: |D|A|Em|Bm-A|. Pre-coro: |D|A|Em|D-F#7|. Coro: |Bm|F#m|G|C#°-F#7|. Análisis con grados romanos (I, ii, iii, IV, V, vi, vii°; F#7 = V/vi, la dominante de Bm, tomada de Si menor armónica).",
       archivos: ["carin-leon-despidase-bien.jpg"],
     }],
   },
@@ -227,7 +229,7 @@ const TEMAS: TemaArea[] = [
       {
         fecha: "2026-05-20", fechaDisplay: "20 May 2026", areaId: "menor-armonica",
         titulo: "Menor Armónica – 7 posiciones",
-        descripcion: "Las 7 posiciones modales de Am armónica en el mástil (I/A, II/B, III/C, IV/D, V/E, VI/F, VII/G#). Tónica G# marcada en azul.",
+        descripcion: "Las 7 posiciones modales de Am armónica en el mástil (I/A, II/B, III/C, IV/D, V/E, VI/F, VII/G#). La sensible G# (7ª mayor) marcada en azul.",
         archivos: ["menor-armonica-pos-4-5.jpg", "menor-armonica-pos-6-1-2-3.jpg"],
       },
     ],
@@ -247,11 +249,18 @@ export default function MaterialPage() {
   const [tab,        setTab]        = useState<Tab>("temas")
   const [loading,    setLoading]    = useState(true)
   const [saving,     setSaving]     = useState(false)
+  // Fallo de la API (sesión vencida, servidor caído): se muestra en vez de quedarse en «Cargando…»
+  const [error,      setError]      = useState<string | null>(null)
+  const why = (e: unknown) => e instanceof Error ? e.message : "Error de conexión"
   const [filter,     setFilter]     = useState<string>("all")
   // Orden de las clases: por fecha (lo más reciente primero, por defecto) o agrupadas por tema
   const [order,      setOrder]      = useState<"recientes" | "antiguas" | "tema">("recientes")
   const [modal,      setModal]      = useState<ClassEntry | null>(null)
   const [imgIndex,   setImgIndex]   = useState(0)
+  // Visor de la clase: <dialog> nativo con showModal() → el resto de la página queda inerte (Tab no
+  // se escapa detrás), Escape lo cierra y el foco vuelve a la tarjeta que lo abrió.
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const openerRef = useRef<HTMLElement | null>(null)
 
   const [form, setForm] = useState({
     week: "", title: "", date: "", duration: "60 min",
@@ -260,10 +269,16 @@ export default function MaterialPage() {
 
   const load = async () => {
     setLoading(true)
-    const data = await getLessons()
-    setLessons(data)
-    if (data.length > 0 && !selected) setSelected(data[0])
-    setLoading(false)
+    try {
+      const data = await getLessons()
+      setLessons(data)
+      setError(null)
+      if (data.length > 0 && !selected) setSelected(data[0])
+    } catch (e) {
+      setError(why(e))
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { load() }, [])
@@ -273,44 +288,70 @@ export default function MaterialPage() {
     setMaterials(getLessonMaterials(selected.id))
   }, [selected])
 
-  const closeModal = useCallback(() => setModal(null), [])
+  // Cerrar pasa siempre por dialog.close(): su evento "close" (también lo dispara Escape) limpia el estado
+  const closeModal = useCallback(() => {
+    const d = dialogRef.current
+    if (d?.open) d.close()
+    else setModal(null)
+  }, [])
+
+  const onDialogClose = () => {
+    setModal(null)
+    openerRef.current?.focus()
+  }
+
+  useEffect(() => {
+    const d = dialogRef.current
+    if (modal && d && !d.open) d.showModal()
+  }, [modal])
 
   useEffect(() => {
     if (!modal) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeModal()
       if (e.key === "ArrowRight" && imgIndex < modal.archivos.length - 1) setImgIndex(i => i + 1)
       if (e.key === "ArrowLeft"  && imgIndex > 0) setImgIndex(i => i - 1)
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [modal, imgIndex, closeModal])
+  }, [modal, imgIndex])
 
-  const openModal = (entry: ClassEntry) => { setModal(entry); setImgIndex(0) }
+  const openModal = (entry: ClassEntry, opener: HTMLElement) => {
+    openerRef.current = opener
+    setModal(entry)
+    setImgIndex(0)
+  }
 
   const markDone = async (lesson: Lesson) => {
     const next = lesson.status === "done" ? "current" : "done"
-    await updateLesson(lesson.id, { status: next })
+    try { await updateLesson(lesson.id, { status: next }) } catch (e) { setError(why(e)); return }
+    setError(null)
     setLessons(prev => prev.map(l => l.id === lesson.id ? { ...l, status: next } : l))
     if (selected?.id === lesson.id) setSelected(prev => prev ? { ...prev, status: next } : prev)
   }
 
   const saveLesson = async () => {
     setSaving(true)
-    const data = await addLesson({
-      week: form.week, title: form.title, date: form.date, duration: form.duration,
-      focus: form.focus || null, homework: parseInt(form.homework) || 0,
-      notes: form.notes || null, status: form.status,
-    })
-    setLessons(prev => [data, ...prev])
-    setSelected(data)
-    setTab("lecciones")
-    setForm({ week: "", title: "", date: "", duration: "60 min", focus: "", homework: "0", notes: "", status: "current" })
-    setSaving(false)
+    try {
+      const data = await addLesson({
+        week: form.week, title: form.title, date: form.date, duration: form.duration,
+        focus: form.focus || null, homework: parseInt(form.homework) || 0,
+        notes: form.notes || null, status: form.status,
+      })
+      setError(null)
+      setLessons(prev => [data, ...prev])
+      setSelected(data)
+      setTab("lecciones")
+      setForm({ week: "", title: "", date: "", duration: "60 min", focus: "", homework: "0", notes: "", status: "current" })
+    } catch (e) {
+      setError(why(e))   // el formulario se conserva para reintentar
+    } finally {
+      setSaving(false)
+    }
   }
 
   const removeLesson = async (id: string) => {
-    await deleteLesson(id)
+    try { await deleteLesson(id) } catch (e) { setError(why(e)); return }
+    setError(null)
     setLessons(prev => prev.filter(l => l.id !== id))
     if (selected?.id === id) setSelected(lessons.find(l => l.id !== id) ?? null)
   }
@@ -410,7 +451,7 @@ export default function MaterialPage() {
               return (
                 <button
                   key={i}
-                  onClick={() => openModal(entry)}
+                  onClick={e => openModal(entry, e.currentTarget)}
                   style={{
                     background: "var(--surface-1)",
                     border: "1px solid var(--border-1)",
@@ -541,6 +582,10 @@ export default function MaterialPage() {
         </div>
       )}
 
+      {error && (tab === "lecciones" || tab === "nueva") && (
+        <p role="alert" style={{ margin: 0, fontSize: 13, color: "oklch(0.76 0.17 25)" }}>{error}</p>
+      )}
+
       {/* ════════ LECCIONES ════════ */}
       {tab === "lecciones" && (
         loading ? (
@@ -660,26 +705,26 @@ export default function MaterialPage() {
             ].map(({ label, key, placeholder }) => (
               <div key={key}>
                 <p className="mc-info-label" style={{ marginBottom: 6 }}>{label}</p>
-                <input className="mc-input" placeholder={placeholder}
+                <input className="mc-input" placeholder={placeholder} aria-label={label}
                   value={(form as Record<string, string>)[key]}
                   onChange={e => setForm(prev => ({ ...prev, [key]: e.target.value }))}
                   style={{
                     width: "100%", background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.145)",
                     borderRadius: 10, padding: "10px 14px", color: "#fff", fontSize: 13,
-                    fontFamily: "var(--font-sans)", outline: "none",
+                    fontFamily: "var(--font-sans)",
                   }}
                 />
               </div>
             ))}
             <div>
               <p className="mc-info-label" style={{ marginBottom: 6 }}>Notas del maestro</p>
-              <textarea className="mc-input" placeholder="Consejos, observaciones, qué mejorar..."
+              <textarea className="mc-input" placeholder="Consejos, observaciones, qué mejorar..." aria-label="Notas del maestro"
                 value={form.notes} onChange={e => setForm(prev => ({ ...prev, notes: e.target.value }))}
                 rows={4}
                 style={{
                   width: "100%", background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.145)",
                   borderRadius: 10, padding: "10px 14px", color: "#fff", fontSize: 13,
-                  fontFamily: "var(--font-sans)", outline: "none", resize: "vertical",
+                  fontFamily: "var(--font-sans)", resize: "vertical",
                 }}
               />
             </div>
@@ -704,20 +749,20 @@ export default function MaterialPage() {
       )}
 
       {/* ════════ MODAL ════════ */}
+      {/* Siempre montado (cerrado no se ve): así dialog.close() devuelve el foco a la tarjeta.
+          .mc-modal en globals.css: ocupa la ventana como fondo oscuro y bloquea el scroll de la página. */}
+      <dialog
+        ref={dialogRef}
+        className="mc-modal"
+        aria-labelledby="material-modal-title"
+        onClose={onDialogClose}
+        onClick={e => { if (e.target === e.currentTarget) closeModal() }}
+      >
       {modal && (() => {
         const area = AREA_MAP[modal.areaId]
+        const total = modal.archivos.length
         return (
-          <div
-            onClick={closeModal}
-            style={{
-              position: "fixed", inset: 0, zIndex: 50,
-              background: "rgba(0,0,0,0.75)", backdropFilter: "blur(6px)",
-              display: "flex", alignItems: "center", justifyContent: "center",
-              padding: 24,
-            }}
-          >
             <div
-              onClick={e => e.stopPropagation()}
               style={{
                 background: "oklch(0.24 0.008 60)",
                 border: "1px solid rgba(255,255,255,0.145)",
@@ -742,7 +787,7 @@ export default function MaterialPage() {
                       {area.area.toUpperCase()} · {modal.fechaDisplay.toUpperCase()}
                     </span>
                   </div>
-                  <h2 style={{
+                  <h2 id="material-modal-title" style={{
                     fontFamily: "var(--font-display)", fontStyle: "italic",
                     fontSize: 26, color: "#fff", margin: 0, lineHeight: 1.2, letterSpacing: "-0.01em",
                   }}>
@@ -750,7 +795,9 @@ export default function MaterialPage() {
                   </h2>
                 </div>
                 <button
+                  type="button"
                   onClick={closeModal}
+                  aria-label="Cerrar"
                   style={{
                     background: "rgba(255,255,255,0.105)", border: "none",
                     borderRadius: 8, width: 32, height: 32, cursor: "pointer",
@@ -758,7 +805,7 @@ export default function MaterialPage() {
                     display: "flex", alignItems: "center", justifyContent: "center",
                   }}
                 >
-                  ✕
+                  <span aria-hidden="true">✕</span>
                 </button>
               </div>
 
@@ -775,7 +822,7 @@ export default function MaterialPage() {
                 )}
 
                 {/* Image viewer */}
-                {modal.archivos.length === 1 ? (
+                {total === 1 ? (
                   <img
                     src={`/clases/${modal.archivos[0]}`}
                     alt={modal.titulo}
@@ -787,31 +834,34 @@ export default function MaterialPage() {
                     <div style={{ position: "relative" }}>
                       <img
                         src={`/clases/${modal.archivos[imgIndex]}`}
-                        alt={modal.titulo}
+                        alt={`${modal.titulo} — imagen ${imgIndex + 1} de ${total}`}
                         style={{ width: "100%", borderRadius: 12, border: "1px solid rgba(255,255,255,0.12)", background: "#fff", display: "block" }}
                       />
                       {/* Nav arrows */}
                       {imgIndex > 0 && (
-                        <button onClick={() => setImgIndex(i => i - 1)} style={{
+                        <button type="button" onClick={() => setImgIndex(i => i - 1)} aria-label="Imagen anterior" style={{
                           position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)",
                           background: "rgba(0,0,0,0.6)", border: "none", borderRadius: 8,
                           width: 36, height: 36, cursor: "pointer", color: "#fff", fontSize: 16,
                           display: "flex", alignItems: "center", justifyContent: "center",
-                        }}>‹</button>
+                        }}><span aria-hidden="true">‹</span></button>
                       )}
-                      {imgIndex < modal.archivos.length - 1 && (
-                        <button onClick={() => setImgIndex(i => i + 1)} style={{
+                      {imgIndex < total - 1 && (
+                        <button type="button" onClick={() => setImgIndex(i => i + 1)} aria-label="Imagen siguiente" style={{
                           position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)",
                           background: "rgba(0,0,0,0.6)", border: "none", borderRadius: 8,
                           width: 36, height: 36, cursor: "pointer", color: "#fff", fontSize: 16,
                           display: "flex", alignItems: "center", justifyContent: "center",
-                        }}>›</button>
+                        }}><span aria-hidden="true">›</span></button>
                       )}
                     </div>
                     {/* Thumbnails */}
-                    <div style={{ display: "flex", gap: 8 }}>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                       {modal.archivos.map((f, idx) => (
-                        <button key={f} onClick={() => setImgIndex(idx)} style={{
+                        <button key={f} type="button" onClick={() => setImgIndex(idx)}
+                          aria-label={`Imagen ${idx + 1} de ${total}`}
+                          aria-current={idx === imgIndex ? "true" : undefined}
+                          style={{
                           width: 56, height: 42, borderRadius: 8, overflow: "hidden",
                           border: `2px solid ${idx === imgIndex ? area.color : "rgba(255,255,255,0.145)"}`,
                           cursor: "pointer", background: "#fff", padding: 0, flexShrink: 0,
@@ -825,9 +875,9 @@ export default function MaterialPage() {
                 )}
               </div>
             </div>
-          </div>
         )
       })()}
+      </dialog>
     </div>
   )
 }

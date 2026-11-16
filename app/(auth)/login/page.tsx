@@ -46,6 +46,8 @@ export default function LoginPage() {
   const [variant, setVariant] = useState<VariantId>("cuerdas")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
   const [forkBeat, setForkBeat] = useState(false)
 
   useEffect(() => {
@@ -55,9 +57,25 @@ export default function LoginPage() {
 
   const Active = BG_VARIANTS.find(v => v.id === variant)!.Component
 
-  const handleSubmit = (e: React.FormEvent) => {
+  // redirect: false → signIn devuelve el resultado en vez de navegar, así un error de
+  // credenciales se muestra aquí (antes recargaba /login?error=CredentialsSignin sin aviso).
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    signIn("credentials", { email, password, callbackUrl: "/escalas" })
+    setError(null)
+    setLoading(true)
+    try {
+      const res = await signIn("credentials", { email, password, redirect: false })
+      if (res?.ok && !res.error) {
+        window.location.assign("/escalas")   // carga completa: el layout del dashboard lee la cookie nueva
+        return
+      }
+      setError(res?.code === "rate_limited" ? "Demasiados intentos. Esperá unos minutos y probá de nuevo."
+        : res?.error === "CredentialsSignin" ? "Usuario o contraseña incorrectos."
+        : "No se pudo iniciar sesión. Probá de nuevo.")
+    } catch {
+      setError("No se pudo conectar con el servidor. Probá de nuevo.")
+    }
+    setLoading(false)
   }
 
   return (
@@ -102,19 +120,31 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <form className="mc-login-card-v2" onSubmit={handleSubmit}>
+        <form className="mc-login-card-v2" onSubmit={handleSubmit} aria-busy={loading}>
           <div className="mc-login-field-v2">
-            <span className="mc-login-field-icon"><MailIcon /></span>
-            <input type="text" placeholder="usuario" value={email} onChange={e => setEmail(e.target.value)} required />
+            <label htmlFor="login-user" className="sr-only">Usuario o email</label>
+            <span className="mc-login-field-icon" aria-hidden="true"><MailIcon /></span>
+            <input id="login-user" name="username" type="text" placeholder="usuario"
+              autoComplete="username" autoCapitalize="none" spellCheck={false}
+              value={email} onChange={e => { setEmail(e.target.value); setError(null) }}
+              aria-invalid={error ? true : undefined} aria-describedby={error ? "login-error" : undefined}
+              required />
           </div>
           <div className="mc-login-field-v2">
-            <span className="mc-login-field-icon"><LockIcon /></span>
-            <input type="password" placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} required />
+            <label htmlFor="login-password" className="sr-only">Contraseña</label>
+            <span className="mc-login-field-icon" aria-hidden="true"><LockIcon /></span>
+            <input id="login-password" name="password" type="password" placeholder="••••••••"
+              autoComplete="current-password"
+              value={password} onChange={e => { setPassword(e.target.value); setError(null) }}
+              aria-invalid={error ? true : undefined} aria-describedby={error ? "login-error" : undefined}
+              required />
           </div>
 
-          <button type="submit" className="mc-login-submit-v2">
-            Entrar al estudio
-            <span style={{ marginLeft: 4 }}><ArrowIcon /></span>
+          {error && <div id="login-error" className="mc-login-error" role="alert">{error}</div>}
+
+          <button type="submit" className="mc-login-submit-v2" disabled={loading}>
+            {loading ? "Entrando…" : "Entrar al estudio"}
+            {!loading && <span style={{ marginLeft: 4 }} aria-hidden="true"><ArrowIcon /></span>}
           </button>
         </form>
 

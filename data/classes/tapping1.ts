@@ -96,13 +96,15 @@ export const TAPPING_1: ClassExercise[] = [
   {
     letter: "F", goal: "El bend llega a Fa♯ (un tono) con el dedo derecho apoyado.",
     exercise: {
-      id: "tap1-f", title: "F · Tap con bend", bpmHint: 60, subdivision: 3, beatsPerGroup: 12, timeSignature: "3/4 (rítmica aprox.)",
+      id: "tap1-f", title: "F · Tap con bend", bpmHint: 60, subdivision: 3, beatsPerGroup: 9, timeSignature: "3/4",
       desc: "Tap en el 12 y, sin soltarlo, la mano izquierda dobla la cuerda un tono y la regresa. Después 8–5–8 y un último tap con vibrato.",
+      // Un compás de 3/4 en tresillos de corchea (9 pasos), como en la hoja: negra de tresillo (bend),
+      // negra (12), tresillo 8–5–8 y corchea de tresillo (12 con vibrato) = 2 + 3 + 3 + 1.
       steps: [
-        { notes: [{ string: E, fret: 12 }], tie: "b", bend: 2 }, { notes: [] }, { notes: [] },
+        { notes: [{ string: E, fret: 12 }], tie: "b", bend: 2 }, { notes: [] },
         { notes: [{ string: E, fret: 12 }], tie: "t" }, { notes: [] }, { notes: [] },
         ...steps([[E, 8, "p"], [E, 5, "p"], [E, 8, "h"]]),
-        { notes: [{ string: E, fret: 12 }], tie: "t" }, { notes: [] }, { notes: [] },
+        { notes: [{ string: E, fret: 12 }], tie: "t" },
       ],
     },
   },

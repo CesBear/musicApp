@@ -149,6 +149,8 @@ function Practice({ system }: { system: NameSystem }) {
   }
   const scoreRef = useRef(score)
   useEffect(() => { scoreRef.current = score }, [score])
+  // Al salir de Practicar (pestaña Aprender) no debe sonar la siguiente nota pendiente
+  useEffect(() => () => { if (nextTimer.current) clearTimeout(nextTimer.current) }, [])
 
   useEffect(() => {
     if (challengeEnd === null) return
@@ -186,10 +188,13 @@ function Practice({ system }: { system: NameSystem }) {
     answer(v.kind === "ok", v.text, v.kind === "octave")
   }
 
-  // Teclado: C D E F G A B o 1–7; espacio/enter = siguiente
+  // Teclado: C D E F G A B o 1–7; espacio/enter = siguiente.
+  // Los atajos (⌘F, Ctrl+C, Alt+…) y la tecla mantenida no cuentan como respuesta.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement) return
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented) return
+      const el = e.target instanceof HTMLElement ? e.target : null
+      if (el && (el.isContentEditable || el.closest("input, textarea, select"))) return
       if (feedback && (e.key === " " || e.key === "Enter")) { e.preventDefault(); next(mode, level, q); return }
       if (mode === "guitar") return
       const k = e.key.toUpperCase()

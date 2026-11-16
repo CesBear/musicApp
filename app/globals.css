@@ -7,9 +7,11 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-display: var(--font-instrument-serif);
+  /* Noto Music de respaldo en las tres familias: Geist / Instrument Serif no tienen ♭ ♮ ♯ (U+2669–266F)
+     y el navegador caía en una fuente del sistema (Hiragino) que separa el signo de la letra («B ♭») */
+  --font-sans: var(--font-geist-sans), var(--font-music);
+  --font-mono: var(--font-geist-mono), var(--font-music);
+  --font-display: var(--font-instrument-serif), var(--font-music);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -427,10 +429,10 @@ body::before {
 .mc-pos-range {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--text-4);
+  color: var(--text-3);   /* --text-4 daba 3.8:1; texto de 11px necesita ≥ 4.5:1 */
   letter-spacing: 0.02em;
 }
-.mc-pos-chip.active .mc-pos-range { color: var(--text-3); }
+.mc-pos-chip.active .mc-pos-range { color: var(--text-2); }
 
 .mc-legend { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 14px; }
 .mc-legend-item { display: flex; align-items: center; gap: 7px; }
@@ -576,7 +578,7 @@ body::before {
 }
 .mc-string-label {
   font-family: var(--font-mono);
-  font-size: 11px; color: var(--text-4);
+  font-size: 11px; color: var(--text-3);   /* --text-4 daba 3.8:1 */
   letter-spacing: 0.04em;
 }
 .mc-finger-legend {
@@ -1542,8 +1544,11 @@ body::before {
 }
 .mm-chip[data-state="ok"]  { color: oklch(0.82 0.16 145); background: oklch(0.75 0.16 145 / 0.16); border-color: oklch(0.75 0.16 145 / 0.6); }
 .mm-chip[data-state="bad"] { color: oklch(0.78 0.17 25);  background: oklch(0.68 0.18 25 / 0.14);  border-color: oklch(0.68 0.18 25 / 0.6); }
-.mm-route { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-@media (max-width: 1000px) { .mm-route { grid-template-columns: 1fr; } }
+/* minmax(0, 1fr): sin el 0, el mínimo de cada columna es el ancho de su título más largo (nowrap)
+   y la rejilla desbordaba el main. El corte cuenta la barra lateral de 260 px: a menos de 1280 px de
+   ventana las tres columnas quedan de ~200 px y los títulos se cortan. */
+.mm-route { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 1280px) { .mm-route { grid-template-columns: minmax(0, 1fr); } }
 .mm-route-col {
   display: flex; flex-direction: column; gap: 2px;
   padding: 14px 10px; border-radius: 14px; background: var(--surface-1); border: 1px solid var(--border-1);
@@ -1699,3 +1704,42 @@ body::before {
   display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: 12px;
   background: var(--mc-accent-soft); border: 1px solid var(--mc-accent-border);
 }
+
+/* ─── Foco visible (teclado) ───────────────────────────────────── */
+/* .mc-slider quita el outline nativo para dibujar su pista; sin esto, ni los sliders ni los campos
+   de formulario mostraban dónde estaba el foco. Va al final para ganar a los `outline: none` de
+   :focus de los campos del login (misma especificidad, regla posterior). */
+.mc-slider:focus-visible,
+.mc-input:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+.mc-login-field input:focus-visible,
+.mc-login-field-v2 input:focus-visible {
+  outline: 2px solid var(--mc-accent);
+  outline-offset: 3px;
+}
+/* Zona de archivo del Lector: el input está oculto (sr-only), el foco se marca en la zona */
+.mc-dropzone:has(input:focus-visible) {
+  outline: 2px solid var(--mc-accent);
+  outline-offset: 3px;
+}
+
+/* ─── Visor modal de Material (<dialog> nativo) ────────────────── */
+/* El <dialog> hace de fondo oscuro a pantalla completa y centra el panel; un clic en el fondo lo
+   cierra (el clic cae en el propio dialog). Cerrado, el UA lo oculta (display: none). */
+.mc-modal {
+  box-sizing: border-box;
+  position: fixed; inset: 0;
+  width: 100%; height: 100%;
+  max-width: none; max-height: none;
+  margin: 0; padding: 24px; border: none;
+  background: rgba(0,0,0,0.75);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: var(--text-1);
+}
+.mc-modal[open] { display: flex; align-items: center; justify-content: center; }
+.mc-modal::backdrop { background: transparent; }
+/* La página no se desplaza por detrás mientras el visor está abierto */
+html:has(.mc-modal[open]) { overflow: hidden; }

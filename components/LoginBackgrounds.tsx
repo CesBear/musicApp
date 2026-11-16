@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef } from "react"
+import { useEffect, useEffectEvent, useRef } from "react"
 
 // ───────────────────────────────────────────────────────────────
 // MusicApp · Login backgrounds
@@ -8,8 +8,14 @@ import { useEffect, useRef } from "react"
 // All share a useCanvasAnim hook that handles DPR scaling and the raf loop.
 // ───────────────────────────────────────────────────────────────
 
-function useCanvasAnim(draw: (ctx: CanvasRenderingContext2D, w: number, h: number, t: number) => void) {
+type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number, t: number) => void
+
+function useCanvasAnim(draw: Draw) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  // `draw` es una función nueva en cada render (el login re-renderiza al escribir y con su
+  // animación de pulso). Como evento de efecto, el bucle usa siempre la última sin
+  // reiniciarse: `t` sigue corriendo en vez de volver a 0 en cada render.
+  const drawFrame = useEffectEvent(draw)
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -32,7 +38,7 @@ function useCanvasAnim(draw: (ctx: CanvasRenderingContext2D, w: number, h: numbe
     function loop() {
       if (!ctx) return
       ctx.clearRect(0, 0, rect.width, rect.height)
-      draw(ctx, rect.width, rect.height, t)
+      drawFrame(ctx, rect.width, rect.height, t)
       t += 16
       raf = requestAnimationFrame(loop)
     }
@@ -41,7 +47,7 @@ function useCanvasAnim(draw: (ctx: CanvasRenderingContext2D, w: number, h: numbe
       cancelAnimationFrame(raf)
       window.removeEventListener("resize", resize)
     }
-  }, [draw])
+  }, [])
   return canvasRef
 }
 
@@ -82,21 +88,21 @@ export function BgStrings() {
 // ─── 2) Pentagrama — floating music glyphs drift upward over staff lines ─
 type Note = { x: number; y: number; vy: number; drift: number; glyph: string; size: number; op: number; phase: number }
 
+const makeNotes = (): Note[] => Array.from({ length: 22 }).map(() => ({
+  x: Math.random() * 1600,
+  y: 600 + Math.random() * 800,
+  vy: 0.15 + Math.random() * 0.35,
+  drift: Math.random() * 0.4 - 0.2,
+  glyph: ["♩", "♪", "♫", "♬", "♭", "♯"][Math.floor(Math.random() * 6)],
+  size: 12 + Math.random() * 24,
+  op: 0.15 + Math.random() * 0.5,
+  phase: Math.random() * Math.PI * 2,
+}))
+
 export function BgPentagrama() {
   const notesRef = useRef<Note[] | null>(null)
-  if (!notesRef.current) {
-    notesRef.current = Array.from({ length: 22 }).map(() => ({
-      x: Math.random() * 1600,
-      y: 600 + Math.random() * 800,
-      vy: 0.15 + Math.random() * 0.35,
-      drift: Math.random() * 0.4 - 0.2,
-      glyph: ["♩", "♪", "♫", "♬", "♭", "♯"][Math.floor(Math.random() * 6)],
-      size: 12 + Math.random() * 24,
-      op: 0.15 + Math.random() * 0.5,
-      phase: Math.random() * Math.PI * 2,
-    }))
-  }
   const ref = useCanvasAnim((ctx, W, H, t) => {
+    notesRef.current ??= makeNotes()   // al pintar el primer cuadro, no durante el render
     const cy = H * 0.5
     const lineGap = 14
     for (let i = -2; i <= 2; i++) {
@@ -107,7 +113,7 @@ export function BgPentagrama() {
       ctx.lineWidth = 0.7
       ctx.stroke()
     }
-    const notes = notesRef.current!
+    const notes = notesRef.current
     for (const n of notes) {
       n.y -= n.vy
       n.x += Math.sin(t * 0.001 + n.phase) * n.drift
@@ -136,18 +142,17 @@ export function BgPentagrama() {
 // ─── 3) Espectro — equalizer bars across bottom with mirrored reflection ─
 type Bar = { target: number; current: number; f1: number; f2: number; phase: number }
 
+const makeBars = (): Bar[] => Array.from({ length: 96 }).map((_, i) => ({
+  target: 0.2, current: 0.2,
+  f1: 0.0008 + (i % 7) * 0.0003,
+  f2: 0.0015 + (i % 5) * 0.0004,
+  phase: i * 0.4,
+}))
+
 export function BgEspectro() {
   const barsRef = useRef<Bar[] | null>(null)
-  if (!barsRef.current) {
-    barsRef.current = Array.from({ length: 96 }).map((_, i) => ({
-      target: 0.2, current: 0.2,
-      f1: 0.0008 + (i % 7) * 0.0003,
-      f2: 0.0015 + (i % 5) * 0.0004,
-      phase: i * 0.4,
-    }))
-  }
   const ref = useCanvasAnim((ctx, W, H, t) => {
-    const bars = barsRef.current!
+    const bars = (barsRef.current ??= makeBars())
     const N = bars.length
     const barW = W / N
     const padX = barW * 0.18

@@ -20,6 +20,13 @@ describe("Tapping 1 — transcripción de la hoja de clase", () => {
   it("D: el tap hace Mi–Fa–Sol–Fa sobre La–Do", () => expect(notes("D").filter((_, i) => i % 3 === 0).join(" ")).toBe("E5 F5 G5 F5"))
   it("E: slide 12→13→12", () => expect(notes("E").slice(0, 3).join(" ")).toBe("E5 F5 E5"))
   it("F: el bend de un tono llega a Fa♯", () => expect(notes("F")[0]).toBe("F#5"))
+  it("F: un compás de 3/4 con el ritmo de la hoja (negra de tresillo, negra, tresillo, corchea de tresillo)", () => {
+    const e = ex("F")
+    expect(e.timeSignature).toBe("3/4")
+    expect(e.steps.length).toBe(9)                                                  // 3 pulsos × 3 tresillos
+    expect(e.steps.flatMap((s, i) => s.notes.length ? [i] : [])).toEqual([0, 2, 5, 6, 7, 8])
+    expect(notes("F").join(" ")).toBe("F#5 E5 C5 A4 C5 E5")
+  })
   it("G: Do mayor ascendente en grupos de tres por las 6 cuerdas", () => {
     expect(notes("G").join(" ")).toBe("E3 C3 D3 A3 F3 G3 D4 B3 C4 G4 E4 F4 C5 A4 B4 F5 D5 E5")
   })
@@ -27,6 +34,19 @@ describe("Tapping 1 — transcripción de la hoja de clase", () => {
   it("Kotzen e I: todo dentro de Do mayor / La menor (sin alteraciones)", () => {
     for (const l of ["RK", "I"]) expect(notes(l).filter(n => n.includes("#")), l).toEqual([])
     expect(notes("RK").join(" ")).toBe("F5 E5 D5 E5 F5 A5 F5 E5 D5 C5 B4 A4 B4 C5 E5 C5 B4 A4 G4 F4 E4 F4 G4 C5")
+  })
+  it("la cifra de compás coincide con lo que dura cada compás", () => {
+    for (const { exercise: e } of TAPPING_1) {
+      const beats = e.timeSignature?.match(/^(\d+)\/4$/)
+      expect(beats, `${e.id}: cifra «${e.timeSignature}»`).toBeTruthy()
+      const group = e.beatsPerGroup ?? (e.subdivision ?? 2) * 4
+      expect(group / (e.subdivision ?? 2), `${e.id}: ${group} pasos de ${e.subdivision ?? 2} por pulso`).toBe(Number(beats![1]))
+    }
+  })
+  it("los slides se quedan en la misma cuerda", () => {
+    for (const { exercise: e } of TAPPING_1) e.steps.forEach((s, i) => {
+      if (s.tie === "s") expect(s.notes[0].string, `${e.id} paso ${i + 1}`).toBe(e.steps[i - 1].notes[0]?.string)
+    })
   })
   it("cada ejercicio llena compases completos y los taps están marcados", () => {
     for (const { exercise: e } of TAPPING_1) {

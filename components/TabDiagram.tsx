@@ -59,6 +59,8 @@ export default function TabDiagram({ exercise, bpm }: { exercise: TabExercise; b
   const schedRef    = useRef<ReturnType<typeof setInterval> | null>(null)
   const nextTimeRef = useRef(0)
   const stepRef     = useRef(0)
+  // Resaltes ya programados (llegan con la latencia del audio): se cancelan al parar
+  const highlightTimers = useRef(new Set<ReturnType<typeof setTimeout>>())
 
   useEffect(() => { bpmRef.current = bpm }, [bpm])
 
@@ -67,11 +69,16 @@ export default function TabDiagram({ exercise, bpm }: { exercise: TabExercise; b
   const stop = useCallback(() => {
     if (schedRef.current) clearInterval(schedRef.current)
     schedRef.current = null
+    highlightTimers.current.forEach(clearTimeout)
+    highlightTimers.current.clear()
     setPlaying(false)
     setActiveStep(-1)
   }, [])
 
   const start = useCallback(() => {
+    if (schedRef.current) clearInterval(schedRef.current)
+    highlightTimers.current.forEach(clearTimeout)
+    highlightTimers.current.clear()
     nextTimeRef.current = getAudioTime() + 0.06
     stepRef.current = 0
     setPlaying(true)
@@ -95,7 +102,9 @@ export default function TabDiagram({ exercise, bpm }: { exercise: TabExercise; b
         })
 
         const delayMs = Math.max(0, (nextTimeRef.current - now) * 1000 + getVisualLatencyMs())
-        setTimeout(() => setActiveStep(i), delayMs)
+        const timers = highlightTimers.current
+        const id = setTimeout(() => { timers.delete(id); setActiveStep(i) }, delayMs)
+        timers.add(id)
 
         nextTimeRef.current += secPerStep
         stepRef.current++
@@ -244,7 +253,7 @@ export default function TabDiagram({ exercise, bpm }: { exercise: TabExercise; b
 
           {exercise.steps.map((step, i) => {
             const x = pos(i)
-            const active = i === activeStep
+            const active = playing && i === activeStep
 
             return (
               <g key={i}>
