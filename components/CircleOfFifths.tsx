@@ -1,17 +1,17 @@
 "use client"
 
-import { useState } from "react"
-import { CIRCLE_NOTES, keyScaleNotes } from "@/data/circle"
+import { useState, type KeyboardEvent } from "react"
+import { CIRCLE_NOTES, CIRCLE_FUNC_COLOR, keyScaleNotes } from "@/data/circle"
+import { spokenNote } from "@/data/scales"
+import { circleChords, type Func } from "@/lib/harmony"
 
-// Color by tonal function
-const FUNC_COLOR: Record<string, string> = {
-  "I":    "#c89535", "vi":   "#c89535",
-  "IV":   "#4a7fc4", "ii":   "#4a7fc4",
-  "V":    "#c4503a", "iii":  "#c4503a", "vii°": "#8b5ba8",
-  "i":    "#c89535", "♭III": "#c89535",
-  "iv":   "#4a7fc4", "♭VI":  "#4a7fc4",
-  "v":    "#c4503a", "♭VII": "#c4503a", "ii°":  "#8b5ba8",
-  "VI":   "#c89535",
+// Color de cada grado según su función armónica (la misma que en Progresiones)
+const funcColor = (f: Func) => CIRCLE_FUNC_COLOR[f === "color" ? "D" : f]
+
+// «Bbm» → «Si bemol menor», para lectores de pantalla
+const keyLabel = (name: string, kind: "major" | "minor") => `${spokenNote(name.replace(/m$/, ""))} ${kind === "major" ? "mayor" : "menor"}`
+const activate = (e: KeyboardEvent, fn: () => void) => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn() }
 }
 
 export type CircleSelection = {
@@ -49,22 +49,9 @@ export default function CircleOfFifths({ selected, onSelect }: Props) {
   const selMinorIdx  = selected?.kind === "minor" ? selIdx : -1
   const hasSelection = selMajorIdx >= 0 || selMinorIdx >= 0
 
-  // Per-segment degree labels — all 7 diatonic chords
-  const focusMap = new Map<number, { outerDeg?: string; innerDeg?: string }>()
-  if (selMajorIdx >= 0) {
-    const s = selMajorIdx
-    focusMap.set(s,             { outerDeg: "I",    innerDeg: "vi"   })
-    focusMap.set((s +  1) % 12, { outerDeg: "V",    innerDeg: "iii"  })
-    focusMap.set((s + 11) % 12, { outerDeg: "IV",   innerDeg: "ii"   })
-    focusMap.set((s +  5) % 12, { outerDeg: "vii°"                   })
-  }
-  if (selMinorIdx >= 0) {
-    const s = selMinorIdx
-    focusMap.set(s,             { outerDeg: "♭III", innerDeg: "i"    })
-    focusMap.set((s +  1) % 12, { outerDeg: "♭VII", innerDeg: "v"    })
-    focusMap.set((s + 11) % 12, { outerDeg: "♭VI",  innerDeg: "iv"   })
-    focusMap.set((s +  5) % 12, { outerDeg: "ii°"                    })
-  }
+  // Los 7 acordes de la tonalidad: grado, función y nombre deletreado de cada casilla resaltada
+  // (en Re mayor la casilla «Db» muestra vii° C#°, no «Db»)
+  const focusMap = hasSelection && selected ? circleChords(selected.name, selected.kind) : new Map<number, never>()
 
   // Sets for opacity tiers
   const nearSet = new Set<number>()
@@ -80,13 +67,23 @@ export default function CircleOfFifths({ selected, onSelect }: Props) {
     dimSet.add( (selMinorIdx +  5) % 12)
   }
 
+  const selectMajor = (idx: number, hue: number) => {
+    const n = CIRCLE_NOTES[idx]
+    onSelect(selected?.kind === "major" && selected.name === n.major ? null : { name: n.major, kind: "major", rootIdx: n.rootIdx, sharps: n.sharps, hue })
+  }
+  const selectMinor = (idx: number, hue: number) => {
+    const n = CIRCLE_NOTES[idx]
+    onSelect(selected?.kind === "minor" && selected.name === n.minor ? null : { name: n.minor, kind: "minor", rootIdx: (n.rootIdx + 9) % 12, sharps: n.sharps, hue })
+  }
+
   // Scale notes for center panel
   const scaleNotes = selected
     ? keyScaleNotes(selected.name, selected.kind)
     : null
 
   return (
-    <svg width="600" height="600" viewBox="0 0 600 600" style={{ maxWidth: "100%", display: "block" }}>
+    <svg width="600" height="600" viewBox="0 0 600 600" style={{ maxWidth: "100%", display: "block" }}
+      role="group" aria-label="Círculo de quintas: elige una tonalidad">
       <defs>
         <radialGradient id="cofCenter" cx="0.5" cy="0.5" r="0.5">
           <stop offset="0%"   stopColor="rgba(255,255,255,0.06)"/>
@@ -99,6 +96,8 @@ export default function CircleOfFifths({ selected, onSelect }: Props) {
         <style>{`
           @keyframes cofBadge { from { opacity:0 } to { opacity:1 } }
           .cof-badge { animation: cofBadge 0.2s ease forwards; }
+          .cof-seg { outline: none; }
+          .cof-seg:focus-visible { stroke: #fff; stroke-width: 2px; }
         `}</style>
       </defs>
 
@@ -119,15 +118,17 @@ export default function CircleOfFifths({ selected, onSelect }: Props) {
         const isFocused   = isSelMajor || isSelMinor || isNearFocus || isDimFocus
 
         const focusInfo  = focusMap.get(idx)
-        const outerDeg   = focusInfo?.outerDeg ?? null
-        const innerDeg   = focusInfo?.innerDeg ?? null
+        const outerDeg   = focusInfo?.outer ?? null
+        const innerDeg   = focusInfo?.inner ?? null
+        const outerName  = outerDeg?.name ?? note.major
+        const innerName  = innerDeg?.name ?? note.minor
 
         const isHovMajor = hovered?.idx === idx && hovered?.kind === "major"
         const isHovMinor = hovered?.idx === idx && hovered?.kind === "minor"
 
         const hue              = (idx * 30 + 70) % 360
         const baseColor        = `oklch(0.74 0.10 ${hue})`
-        const minorColor       = `oklch(0.58 0.07 ${hue})`
+        const minorColor       = `oklch(0.52 0.07 ${hue})`   // texto blanco ≥ 4.5:1
         const neighborColor    = `oklch(0.42 0.07 ${hue})`
         const neighborMinColor = `oklch(0.32 0.06 ${hue})`
         const hoverGlow        = `drop-shadow(0 0 7px oklch(0.55 0.08 ${hue} / 0.55))`
@@ -156,43 +157,48 @@ export default function CircleOfFifths({ selected, onSelect }: Props) {
           : isHovMinor  ? hoverGlow
           : undefined
 
+        // Atenuar solo el relleno: con la opacidad en el grupo el texto caía a 1.9:1
         const groupOpacity = !hasSelection   ? 1
           : (isSelMajor || isSelMinor || isNearFocus) ? 1
           : isDimFocus   ? 0.65
           : 0.38
+        const dimmed     = hasSelection && !isFocused
+        const nameAlpha  = groupOpacity === 1 ? 1 : groupOpacity === 0.65 ? 0.82 : 0.65
+        const sharpsFill = isSelMajor ? "rgba(0,0,0,0.75)" : isNearFocus ? "rgba(255,255,255,0.8)" : "rgba(255,255,255,0.58)"
 
-        const outerDegPt = polar(207, angle)
-        const innerDegPt = polar(171, angle)
         const outerLabel = polar(228, angle)
         const innerLabel = polar(155, angle)
+        // El grado va debajo del nombre (en pantalla, no hacia el centro): en las 3 y las 9 un
+        // desplazamiento radial lo montaba sobre el nombre («F#miii»)
+        const outerDegPt = { x: outerLabel.x, y: outerLabel.y + 16 }
+        const innerDegPt = { x: innerLabel.x, y: innerLabel.y + 13 }
         const sharpsLabel = polar(255, angle)
 
         return (
-          <g key={note.major} style={{
-            opacity:    groupOpacity,
-            filter:     hasSelection && !isFocused ? "blur(0.4px)" : undefined,
-            transition: "opacity 0.25s ease, filter 0.25s ease",
-          }}>
+          <g key={note.major}>
             {/* Outer / major arc */}
             <path
               d={arcPath(midR + 4, outerR, startMajor, endMajor)}
               fill={outerFill}
               stroke={isSelMajor || isNearFocus ? outerFill : "rgba(255,255,255,0.06)"}
               strokeWidth={isSelMajor || isNearFocus ? 0 : 0.5}
-              style={{ cursor: "pointer", transition: "fill 0.22s ease, filter 0.25s ease", filter: outerFilter }}
+              className="cof-seg"
+              role="button" tabIndex={0} aria-pressed={isSelMajor} aria-label={keyLabel(note.major, "major")}
+              style={{ cursor: "pointer", opacity: groupOpacity, transition: "fill 0.22s ease, filter 0.25s ease, opacity 0.25s ease", filter: outerFilter ?? (dimmed ? "blur(0.4px)" : undefined) }}
               onMouseEnter={() => setHovered({ idx, kind: "major" })}
               onMouseLeave={() => setHovered(null)}
-              onClick={() => onSelect(isSelMajor ? null : { name: note.major, kind: "major", rootIdx: note.rootIdx, sharps: note.sharps, hue })}
+              onClick={() => selectMajor(idx, hue)}
+              onKeyDown={e => activate(e, () => selectMajor(idx, hue))}
             />
             <text x={outerLabel.x} y={outerLabel.y} textAnchor="middle" dominantBaseline="middle"
-              fontSize={note.major.length > 2 ? 16 : 22} fontWeight={isSelMajor ? "600" : "500"}
-              fill={isSelMajor ? "#0a0a08" : isNearFocus || isHovMajor ? "rgba(255,255,255,0.97)" : "rgba(255,255,255,0.92)"}
+              fontSize={outerName.length > 2 ? 16 : 22} fontWeight={isSelMajor ? "600" : "500"}
+              fill={isSelMajor ? "#0a0a08" : isNearFocus || isHovMajor ? "rgba(255,255,255,0.97)" : `rgba(255,255,255,${0.92 * nameAlpha})`}
               style={{ fontFamily: "var(--font-display)", fontStyle: "italic", letterSpacing: "-0.02em", pointerEvents: "none", userSelect: "none" }}>
-              {note.major}
+              {outerName}
             </text>
             <text x={sharpsLabel.x} y={sharpsLabel.y} textAnchor="middle" dominantBaseline="middle"
               fontSize={9} fontWeight="600"
-              fill={isSelMajor ? "rgba(0,0,0,0.55)" : isNearFocus ? "rgba(255,255,255,0.673)" : "rgba(255,255,255,0.505)"}
+              fill={sharpsFill}
               style={{ fontFamily: "var(--font-mono)", pointerEvents: "none", userSelect: "none" }}>
               {note.sharps > 0 ? `${note.sharps}♯` : note.sharps < 0 ? `${Math.abs(note.sharps)}♭` : "—"}
             </text>
@@ -200,17 +206,17 @@ export default function CircleOfFifths({ selected, onSelect }: Props) {
               <text key={`${selected?.name}-o-${idx}`}
                 x={outerDegPt.x} y={outerDegPt.y}
                 textAnchor="middle" dominantBaseline="middle"
-                fontSize={outerDeg.length > 2 ? 7.5 : 9} fontWeight="800"
-                fill={isSelMajor ? "rgba(0,0,0,0.60)" : FUNC_COLOR[outerDeg]}
+                fontSize={outerDeg.roman.length > 2 ? 7.5 : 9} fontWeight="800"
+                fill={isSelMajor ? "rgba(0,0,0,0.75)" : funcColor(outerDeg.func).text}
                 className="cof-badge"
                 style={{
                   fontFamily: "var(--font-mono)",
                   letterSpacing: "0.04em",
                   pointerEvents: "none", userSelect: "none",
                   filter: isSelMajor ? undefined
-                    : `drop-shadow(0 0 5px ${FUNC_COLOR[outerDeg]}99) drop-shadow(0 1px 3px rgba(0,0,0,0.95))`,
+                    : `drop-shadow(0 0 5px ${funcColor(outerDeg.func).glow}) drop-shadow(0 1px 3px rgba(0,0,0,0.95))`,
                 }}>
-                {outerDeg}
+                {outerDeg.roman}
               </text>
             )}
 
@@ -220,31 +226,35 @@ export default function CircleOfFifths({ selected, onSelect }: Props) {
               fill={innerFill}
               stroke={isSelMinor || (isNearFocus && innerDeg) ? innerFill : "rgba(255,255,255,0.06)"}
               strokeWidth={isSelMinor || (isNearFocus && innerDeg) ? 0 : 0.5}
-              style={{ cursor: "pointer", transition: "fill 0.22s ease, filter 0.25s ease", filter: innerFilter }}
+              className="cof-seg"
+              role="button" tabIndex={0} aria-pressed={isSelMinor} aria-label={keyLabel(note.minor, "minor")}
+              style={{ cursor: "pointer", opacity: groupOpacity, transition: "fill 0.22s ease, filter 0.25s ease, opacity 0.25s ease", filter: innerFilter ?? (dimmed ? "blur(0.4px)" : undefined) }}
               onMouseEnter={() => setHovered({ idx, kind: "minor" })}
               onMouseLeave={() => setHovered(null)}
-              onClick={() => onSelect(isSelMinor ? null : { name: note.minor, kind: "minor", rootIdx: (note.rootIdx + 9) % 12, sharps: note.sharps, hue })}
+              onClick={() => selectMinor(idx, hue)}
+              onKeyDown={e => activate(e, () => selectMinor(idx, hue))}
             />
             <text x={innerLabel.x} y={innerLabel.y} textAnchor="middle" dominantBaseline="middle"
-              fontSize={note.minor.length > 3 ? 12 : 14} fontWeight="500"
-              fill={isSelMinor ? "rgba(255,255,255,0.95)" : isNearFocus && innerDeg ? "rgba(255,255,255,0.88)" : "rgba(255,255,255,0.8)"}
+              fontSize={innerName.length > 3 ? 12 : 14} fontWeight="500"
+              fill={isSelMinor ? "rgba(255,255,255,0.95)" : isNearFocus && innerDeg ? "rgba(255,255,255,0.88)" : `rgba(255,255,255,${0.8 * nameAlpha})`}
               style={{ fontFamily: "var(--font-display)", fontStyle: "italic", letterSpacing: "-0.02em", pointerEvents: "none", userSelect: "none" }}>
-              {note.minor}
+              {innerName}
             </text>
             {innerDeg && (
               <text key={`${selected?.name}-i-${idx}`}
                 x={innerDegPt.x} y={innerDegPt.y}
                 textAnchor="middle" dominantBaseline="middle"
-                fontSize={innerDeg.length > 2 ? 7.5 : 9} fontWeight="800"
-                fill={isSelMinor ? "rgba(255,255,255,0.9)" : FUNC_COLOR[innerDeg]}
+                fontSize={innerDeg.roman.length > 2 ? 7.5 : 9} fontWeight="800"
+                fill={isSelMinor ? "rgba(255,255,255,0.95)" : funcColor(innerDeg.func).text}
                 className="cof-badge"
                 style={{
                   fontFamily: "var(--font-mono)",
                   letterSpacing: "0.04em",
                   pointerEvents: "none", userSelect: "none",
-                  filter: `drop-shadow(0 0 5px ${FUNC_COLOR[innerDeg]}99) drop-shadow(0 1px 3px rgba(0,0,0,0.95))`,
+                  filter: isSelMinor ? undefined
+                    : `drop-shadow(0 0 5px ${funcColor(innerDeg.func).glow}) drop-shadow(0 1px 3px rgba(0,0,0,0.95))`,
                 }}>
-                {innerDeg}
+                {innerDeg.roman}
               </text>
             )}
           </g>
@@ -277,8 +287,8 @@ export default function CircleOfFifths({ selected, onSelect }: Props) {
             style={{ fontFamily: "var(--font-mono)", letterSpacing: "0.04em" }}>
             {scaleNotes?.join("  ")}
           </text>
-          <text x={cx} y={cy + 34} textAnchor="middle" fontSize={8} fill="rgba(255,255,255,0.3)"
-            style={{ fontFamily: "var(--font-mono)", letterSpacing: "0.1em" }}>
+          <text x={cx} y={cy + 34} textAnchor="middle" fontSize={8}
+            style={{ fill: "var(--text-3)", fontFamily: "var(--font-mono)", letterSpacing: "0.1em" }}>
             CLICK PARA CERRAR
           </text>
         </g>

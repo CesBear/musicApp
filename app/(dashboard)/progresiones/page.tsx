@@ -1,18 +1,18 @@
 "use client"
 
 import { useState, useRef, useEffect, useMemo, useCallback } from "react"
-import { NOTE_NAMES, NOTE_NAMES_FLAT, DEGREE_COLORS, spellDegrees, spellScale } from "@/data/scales"
+import { NOTE_NAMES, NOTE_NAMES_FLAT, DEGREE_COLORS } from "@/data/scales"
 import { ALL_PATTERNS } from "@/data/rhythms"
 import { playChord, scheduleChord, getAudioTime, getVisualLatencyMs, stopAllGuitarNotes } from "@/lib/audio"
 import { playStrokeOnFrets } from "@/lib/rhythmAudio"
-import { grooveFor, playBandStep, bassFromPc, setBandVolume } from "@/lib/band"
+import { grooveFor, playBandStep, bassFromPc, setBandVolume, stopBand } from "@/lib/band"
 import {
-  palette, voicingsFor, keyScales, keyName as keyTitle, PROGRESSION_PRESETS, IMPROV_CHALLENGES,
-  type Mode, type HarmonyChord, type ChallengeFocus,
+  palette, voicingsFor, keyScales, keyName as keyTitle, fretboardMap, toUni, PROGRESSION_PRESETS, IMPROV_CHALLENGES,
+  type Mode, type HarmonyChord, type ChallengeFocus, type ProgressionPreset,
 } from "@/lib/harmony"
 import ChordDiagram from "@/components/ChordDiagram"
 import Fretboard from "@/components/Fretboard"
-import type { ChordVoicing } from "@/data/chords"
+import { voicingPositionLabel } from "@/data/chords"
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
@@ -27,7 +27,8 @@ const GROUPS: { id: HarmonyChord["group"]; label: string; hint: string }[] = [
   { id: "borrowed", label: "Prestados", hint: "de la tonalidad paralela: color sin salir de la tónica" },
   { id: "secondary", label: "Dominantes secundarias", hint: "el V7 de otro acorde: lo hacen sonar como destino" },
 ]
-const QUALITY_LABEL: Record<HarmonyChord["quality"], string> = { major: "MAY", minor: "MEN", dim: "DIM", maj7: "MAJ7", m7: "M7", "7": "DOM7", m7b5: "M7♭5" }
+// En cifrado «M7» es la 7ª mayor: el m7 se rotula MEN7 para no confundirlo con el maj7
+const QUALITY_LABEL: Record<HarmonyChord["quality"], string> = { major: "MAY", minor: "MEN", dim: "DIM", maj7: "MAJ7", m7: "MEN7", "7": "DOM7", m7b5: "MEN7♭5" }
 
 // Estilos de acompañamiento: un patrón de Rasgueos (o el acorde sostenido) + el groove de la banda
 const FEELS: { id: string; label: string; pattern: string | null }[] = [
@@ -43,11 +44,6 @@ const FEELS: { id: string; label: string; pattern: string | null }[] = [
 const SUSTAIN_GROOVE = grooveFor(ALL_PATTERNS.find(p => p.id === "balada")!)
 
 type ScaleView = "pent" | "key" | "chord"
-
-function baseFretOf(v: ChordVoicing): number {
-  const active = v.frets.filter(f => f > 0)
-  return active.length ? Math.min(...active) : 0
-}
 
 // ─── Página ───────────────────────────────────────────────────────────────────
 
@@ -75,6 +71,8 @@ export default function ProgresionesPage() {
 
   const chords = useMemo(() => palette(rootIdx, mode, sevenths), [rootIdx, mode, sevenths])
   const byId = useMemo(() => Object.fromEntries(chords.map(c => [c.id, c])), [chords])
+  // Los ejemplos «con 7ª» se muestran con 7ª aunque el selector esté en tríadas (al elegirlos se activa)
+  const byId7 = useMemo(() => Object.fromEntries(palette(rootIdx, mode, true).map(c => [c.id, c])), [rootIdx, mode])
   const diatonic = chords.filter(c => c.group === "diatonic")
 
   // Desde el Círculo de Quintas: ?root=7&mode=major
@@ -97,13 +95,15 @@ export default function ProgresionesPage() {
   useEffect(() => { bpmRef.current = bpm }, [bpm])
   useEffect(() => { bandRef.current = bandOn }, [bandOn])
   useEffect(() => { if (playing) setBandVolume(bandVol) }, [bandVol, playing])
-  const cfgRef = useRef<{ ids: string[]; byId: Record<string, HarmonyChord>; voicings: Record<number, number>; feel: typeof FEELS[number]; beats: number; reps: number } | null>(null)
+  // `base` = paso en que empezó la progresión actual y `loopsDone` = vueltas completas antes de él:
+  // agregar un acorde mientras suena mueve `base` para no saltar de lugar (ver el efecto de abajo)
+  const cfgRef = useRef<{ ids: string[]; byId: Record<string, HarmonyChord>; voicings: Record<number, number>; feel: typeof FEELS[number]; beats: number; reps: number; base: number; loopsDone: number } | null>(null)
 
   const stop = useCallback(() => {
     playingRef.current = false
     if (schedRef.current) { clearInterval(schedRef.current); schedRef.current = null }
     timers.current.forEach(clearTimeout); timers.current = []
-    stopAllGuitarNotes()
+    stopAllGuitarNotes(); stopBand()
     setPlaying(false); setActiveStep(-1); setActiveBeat(-1)
   }, [])
   useEffect(() => () => stop(), [stop])
@@ -115,20 +115,20 @@ export default function ProgresionesPage() {
     const spb = pat?.subsPerBeat ?? 1
     const barSteps = pat ? pat.strokes.length : 4
     const stepsPerChord = cfg.beats * spb
-    const total = cfg.ids.length * stepsPerChord * cfg.reps
     const now = getAudioTime()
     const beatSec = 60 / bpmRef.current
     const d = beatSec / spb
     const groove = pat ? grooveFor(pat) : SUSTAIN_GROOVE
     while (nextTimeRef.current < now + 0.12) {
       const g = stepRef.current
-      if (g >= total) {
+      const loopSteps = cfg.ids.length * stepsPerChord
+      if (g - cfg.base >= (cfg.reps - cfg.loopsDone) * loopSteps) {
         const end = (nextTimeRef.current - now + 0.3) * 1000
         timers.current.push(setTimeout(() => stop(), end))
         if (schedRef.current) { clearInterval(schedRef.current); schedRef.current = null }
         return
       }
-      const slot = Math.floor(g / stepsPerChord) % cfg.ids.length
+      const slot = Math.floor((g - cfg.base) / stepsPerChord) % cfg.ids.length
       const chord = cfg.byId[cfg.ids[slot]]
       const vs = voicingsFor(chord)
       const v = vs[Math.min(cfg.voicings[slot] ?? 0, vs.length - 1)]
@@ -136,7 +136,7 @@ export default function ProgresionesPage() {
       if (!pat) {
         if (g % stepsPerChord === 0) scheduleChord(v.frets, rel, undefined, Math.max(0.25, cfg.beats * beatSec - 0.08))
       } else {
-        playStrokeOnFrets(pat.strokes[g % barSteps], v.frets, rel, d, !!pat.staccato)
+        playStrokeOnFrets(pat.strokes[g % barSteps], v.frets, rel, d, !!pat.staccato, !!pat.fingers)
       }
       if (bandRef.current) playBandStep(groove, (g % barSteps) / spb, 1 / spb, rel, beatSec, bassFromPc(chord.rootIdx))
       if (g % spb === 0) {
@@ -152,7 +152,7 @@ export default function ProgresionesPage() {
   const play = () => {
     if (playingRef.current) { stop(); return }
     if (progression.length === 0) return
-    cfgRef.current = { ids: [...progression], byId, voicings: { ...voicingIdxMap }, feel: FEELS.find(f => f.id === feelId)!, beats, reps: repeats }
+    cfgRef.current = { ids: [...progression], byId, voicings: { ...voicingIdxMap }, feel: FEELS.find(f => f.id === feelId)!, beats, reps: repeats, base: 0, loopsDone: 0 }
     stepRef.current = 0
     nextTimeRef.current = getAudioTime() + 0.1
     playingRef.current = true
@@ -160,6 +160,24 @@ export default function ProgresionesPage() {
     setBandVolume(bandVol)
     schedRef.current = setInterval(tick, 25)
   }
+  // Mientras suena, «Con 7ª», el voicing elegido, las vueltas y los acordes agregados se aplican
+  // desde el próximo golpe (los ids son grados: los mismos con o sin 7ª). Bajar las vueltas termina
+  // la vuelta en curso. Mientras suena solo se puede agregar al final (quitar, limpiar, cambiar de
+  // tonalidad o de ejemplo paran), y el acorde nuevo suena después del último, sin saltar de lugar.
+  useEffect(() => {
+    const cfg = cfgRef.current
+    if (!cfg || !playingRef.current) return
+    const pat = cfg.feel.pattern ? ALL_PATTERNS.find(p => p.id === cfg.feel.pattern) : null
+    const stepsPerChord = cfg.beats * (pat?.subsPerBeat ?? 1)
+    const lastLoop = () => Math.floor((stepRef.current - 1 - cfg.base) / (cfg.ids.length * stepsPerChord))   // −1 si aún no sonó nada
+    if (progression.length > cfg.ids.length && cfg.ids.every((id, i) => progression[i] === id)) {
+      const done = Math.max(0, lastLoop())
+      cfg.base += done * cfg.ids.length * stepsPerChord
+      cfg.loopsDone += done
+      cfg.ids = [...progression]
+    }
+    Object.assign(cfg, { byId, voicings: { ...voicingIdxMap }, reps: Math.max(repeats, cfg.loopsDone + lastLoop() + 1) })
+  }, [byId, voicingIdxMap, repeats, progression])
 
   // ─── Edición de la progresión ──────────────────────────────────────────────
   const previewChord = (c: HarmonyChord, vIdx = 0) => {
@@ -183,15 +201,15 @@ export default function ProgresionesPage() {
   }
   const selectSlot = (slot: number) => {
     if (playing) return
-    setSelectedSlot(s => {
-      const next = s === slot ? null : slot
-      if (next !== null) previewChord(byId[progression[slot]], voicingIdxMap[slot] ?? 0)
-      return next
-    })
+    // El efecto (sonar) va fuera del updater: en StrictMode el updater corre dos veces
+    const next = selectedSlot === slot ? null : slot
+    setSelectedSlot(next)
+    if (next !== null) previewChord(byId[progression[slot]], voicingIdxMap[slot] ?? 0)
   }
-  const applyPreset = (ids: string[]) => {
-    stop(); setProgression(ids); setSelectedSlot(0); setVoicingIdxMap({})
-    previewChord(byId[ids[0]])
+  const applyPreset = (p: ProgressionPreset) => {
+    stop(); setProgression(p.ids); setSelectedSlot(0); setVoicingIdxMap({})
+    if (p.sevenths) setSevenths(true)   // «ii · V · I (con 7ª)» tiene que sonar con 7ª
+    previewChord((p.sevenths ? byId7 : byId)[p.ids[0]])
   }
   const reorderSlots = (from: number, to: number) => {
     if (from === to) { setDragIdx(null); setDragOver(null); return }
@@ -222,10 +240,13 @@ export default function ProgresionesPage() {
   })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // ⌘1, Ctrl+R… son del navegador; mantener una tecla apretada no repite el atajo
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
       const t = e.target as HTMLElement | null
-      if (t instanceof HTMLInputElement) return
-      if (e.code === "Space" && !(t instanceof HTMLButtonElement)) { e.preventDefault(); playRef.current() }
-      else if (/^[1-7]$/.test(e.key)) addRef.current(diatonicRef.current[+e.key - 1].id)
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t?.isContentEditable) return
+      // preventDefault también evita que el espacio «clickee» el botón que tiene el foco
+      if (e.code === "Space") { e.preventDefault(); playRef.current() }
+      else if (/^[1-7]$/.test(e.key)) { e.preventDefault(); addRef.current(diatonicRef.current[+e.key - 1].id) }
       else if ((e.key === "Backspace" || e.key === "Delete") && selRef.current !== null) { e.preventDefault(); removeRef.current(selRef.current) }
     }
     window.addEventListener("keydown", onKey)
@@ -252,15 +273,10 @@ export default function ProgresionesPage() {
     return null
   }
   const emph = emphasis(challenge.focus)
-  // Las notas resaltadas siempre se dibujan, aunque no estén en la escala elegida (p. ej. un prestado)
-  const mapIntervals = [...new Set([...scale.intervals, ...(emph ?? []).map(t => (t - scale.rootIdx + 12) % 12)])].sort((a, b) => a - b)
-  // Nombres del mapa deletreados: la escala desde su nombre (en Fa, Bb y no A#) y las notas
-  // resaltadas como las escribe su acorde (el G# de E7, no Ab)
-  const ascii = (n: string) => n.replace(/♭/g, "b").replace(/♯/g, "#")
-  const scaleNames = spellScale(ascii(scale.name.split(" ")[0]), spellDegrees([...scale.intervals]))
-  const nameByPc = new Map(scale.intervals.map((iv, i) => [(scale.rootIdx + iv) % 12, scaleNames[i]] as const))
-  for (const c of [current, next]) c?.tones.forEach((t, i) => { if (!nameByPc.has(t)) nameByPc.set(t, ascii(c.toneNames[i])) })
-  const mapNames = mapIntervals.map(iv => nameByPc.get((scale.rootIdx + iv) % 12) ?? NOTE_NAMES[(scale.rootIdx + iv) % 12])
+  // Las notas resaltadas siempre se dibujan, aunque no estén en la escala (un prestado), y todo
+  // va deletreado con sus grados: con el ♭III en Do el Mi es «3», no «b4». En «Escala del acorde»
+  // las notas se escriben como en el acorde (Re♯7: Re♯ Fa♯♯ La♯ Do♯, no Mi♭ Sol Si♭ Re♭).
+  const map = fretboardMap(scale, emph ?? [], [current, next], scaleView === "chord")
   const toneNames = (c: HarmonyChord) => c.toneNames.join(" · ")
 
   // ─── Estilos ───────────────────────────────────────────────────────────────
@@ -280,9 +296,10 @@ export default function ProgresionesPage() {
     cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.45 : 1,
   })
 
-  const diagBase = voicing ? baseFretOf(voicing) : 0
   const diagMain = voicing?.shape ? `FORMA ${voicing.shape}` : voicing?.label ? voicing.label.split(" · ")[0].toUpperCase() : ""
-  const diagSub = voicing?.label?.includes(" · ") ? voicing.label.split(" · ")[1] : diagBase <= 1 ? "abierta" : `traste ${diagBase}`
+  // Mismo criterio que Acordes: «abierta» solo si suena alguna cuerda al aire y lo pisado no pasa
+  // del traste 4; si no, el traste más bajo (B♭ forma de La = «traste 1», no «abierta»)
+  const diagSub = voicing?.label?.includes(" · ") ? voicing.label.split(" · ")[1] : voicing ? voicingPositionLabel(voicing.frets).toLowerCase() : ""
 
   return (
     <div className="flex flex-col gap-6">
@@ -403,9 +420,9 @@ export default function ProgresionesPage() {
               <span className="mc-eyebrow" style={{ display: "block", marginBottom: 8 }}>Progresiones de ejemplo</span>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 {PROGRESSION_PRESETS[mode].map(p => (
-                  <button key={p.label} onClick={() => applyPreset(p.ids)} className="pg-preset">
+                  <button key={p.label} onClick={() => applyPreset(p)} className="pg-preset">
                     <span style={{ fontFamily: "var(--font-mono)", fontSize: 11.5, color: "var(--text-1)" }}>{p.label}</span>
-                    <span style={{ fontSize: 11.5, color: "var(--text-2)" }}>{p.ids.map(id => byId[id]?.name).join(" · ")}</span>
+                    <span style={{ fontSize: 11.5, color: "var(--text-2)" }}>{p.ids.map(id => (p.sevenths ? byId7 : byId)[id]?.name).join(" · ")}</span>
                     <span style={{ fontSize: 11, color: "var(--text-3)" }}>{p.style}</span>
                   </button>
                 ))}
@@ -442,14 +459,19 @@ export default function ProgresionesPage() {
           {FEELS.map(f => <button key={f.id} onClick={() => { setFeelId(f.id); if (playing) stop() }} style={pill(feelId === f.id)}>{f.label}</button>)}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <button onClick={() => setBpm(b => Math.max(40, b - 5))} style={arrowBtn}>−</button>
-          <input type="range" min={40} max={200} value={bpm} onChange={e => setBpm(+e.target.value)} className="mc-slider" style={{ flex: 1, minWidth: 110, maxWidth: 240 }} />
-          <button onClick={() => setBpm(b => Math.min(200, b + 5))} style={arrowBtn}>+</button>
+          <button onClick={() => setBpm(b => Math.max(40, b - 5))} style={arrowBtn} aria-label="Bajar el tempo">−</button>
+          <input type="range" min={40} max={200} value={bpm} onChange={e => setBpm(+e.target.value)} className="mc-slider" style={{ flex: 1, minWidth: 110, maxWidth: 240 }} aria-label="Tempo (BPM)" />
+          <button onClick={() => setBpm(b => Math.min(200, b + 5))} style={arrowBtn} aria-label="Subir el tempo">+</button>
           <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 16, color: "#fff", minWidth: 64 }}>{bpm} <span style={{ fontSize: 11, color: "var(--text-3)" }}>BPM</span></span>
-          <span className="mc-eyebrow">Pulsos por acorde</span>
-          <div style={{ display: "flex", gap: 3 }}>{[1, 2, 4, 8].map(b => <button key={b} onClick={() => { setBeats(b); if (playing) stop() }} style={pill(beats === b)}>{b}</button>)}</div>
-          <span className="mc-eyebrow">Vueltas</span>
-          <div style={{ display: "flex", gap: 3 }}>{[1, 2, 4, Infinity].map(r => <button key={r} onClick={() => setRepeats(r)} style={pill(repeats === r)}>{r === Infinity ? "∞" : `${r}×`}</button>)}</div>
+          {/* Cada rótulo va pegado a sus botones: al envolver la fila no queda solo al final */}
+          <div role="group" aria-label="Pulsos por acorde" style={{ display: "flex", alignItems: "center", gap: 10, whiteSpace: "nowrap" }}>
+            <span className="mc-eyebrow">Pulsos por acorde</span>
+            <div style={{ display: "flex", gap: 3 }}>{[1, 2, 4, 8].map(b => <button key={b} onClick={() => { setBeats(b); if (playing) stop() }} style={pill(beats === b)}>{b}</button>)}</div>
+          </div>
+          <div role="group" aria-label="Vueltas" style={{ display: "flex", alignItems: "center", gap: 10, whiteSpace: "nowrap" }}>
+            <span className="mc-eyebrow">Vueltas</span>
+            <div style={{ display: "flex", gap: 3 }}>{[1, 2, 4, Infinity].map(r => <button key={r} onClick={() => setRepeats(r)} style={pill(repeats === r)}>{r === Infinity ? "∞" : `${r}×`}</button>)}</div>
+          </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <button onClick={() => setBandOn(v => !v)} style={pill(bandOn)}>🥁 Banda {bandOn ? "ON" : "OFF"}</button>
@@ -497,9 +519,14 @@ export default function ProgresionesPage() {
             <button data-on={labels === "notes" || undefined} onClick={() => setLabels("notes")}>Notas</button>
             <button data-on={labels === "intervals" || undefined} onClick={() => setLabels("intervals")}>Intervalos</button>
           </div>
-          <span style={{ fontSize: 12.5, color: "var(--text-2)" }}>{scale.name}{emph ? " · con aro blanco: las notas del reto" : ""}</span>
+          <span style={{ fontSize: 12.5, color: "var(--text-2)" }}>
+            {scale.name}
+            {/* Re♯7: la escala se llama Mi♭ frigio dominante, pero el mapa la escribe como el acorde */}
+            {map.root !== scale.name.split(" ")[0].replace(/♯/g, "#").replace(/♭/g, "b") ? ` · escrita desde ${toUni(map.root)}, como el acorde` : ""}
+            {emph ? " · con aro blanco: las notas del reto" : ""}
+          </span>
         </div>
-        <Fretboard rootIdx={scale.rootIdx} intervals={mapIntervals} noteNames={mapNames} displayMode={labels}
+        <Fretboard rootIdx={scale.rootIdx} intervals={map.intervals} noteNames={map.noteNames} degrees={map.degrees} displayMode={labels}
           emphasizeNotes={emph ? new Set(emph) : null} />
 
         <div className="pg-challenge">

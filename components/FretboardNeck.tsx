@@ -26,6 +26,8 @@ export type NeckGeometry = {
   numFrets: number
   /** ids de <defs> compartidos: sombra para las notas */
   noteShadow: string
+  /** madera elegida: decide el color de un texto dibujado directo sobre el diapasón */
+  finish: FinishId
 }
 
 // Acabados de guitarra eléctrica. Cada uno define madera, cejuela e inlays.
@@ -106,7 +108,7 @@ export default function FretboardNeck({ numFrets, activeStrings = null, underlay
   const boardR = sx(numFrets) + 6
   const midY   = (boardT + boardB) / 2
 
-  const geo: NeckGeometry = { sx, sy, noteX, FW, SS, numFrets, noteShadow: id("noteShadow") }
+  const geo: NeckGeometry = { sx, sy, noteX, FW, SS, numFrets, noteShadow: id("noteShadow"), finish: finishId }
   const isActive = (s: number) => !activeStrings || activeStrings.has(s)
 
   // Indicador de scroll: degradado en el borde que aún tiene contenido oculto.

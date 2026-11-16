@@ -2,18 +2,13 @@
 
 import { Fragment, useState, useEffect, useCallback } from "react"
 import ChordDiagram from "@/components/ChordDiagram"
-import { CHORD_VOICINGS, CHORD_TYPES, ROOT_NOTES, ChordType, computeTriads, rootToIdx } from "@/data/chords"
+import { CHORD_VOICINGS, CHORD_TYPES, ROOT_NOTES, ChordType, computeTriads, rootToIdx, voicingPositionLabel } from "@/data/chords"
 import { GUITAR_TUNING, GUITAR_TUNING_MIDI, DEGREE_COLORS, bestRootName, degreeSemitones, spellNote } from "@/data/scales"
 import { playChord, playGuitarString } from "@/lib/audio"
 
 const ACCENT = DEGREE_COLORS[0]
 // "oklch(L C H)" → "oklch(L C H / a)"
 const alpha = (color: string, a: number) => `${color.slice(0, -1)} / ${a})`
-
-function baseFretOf(v: { frets: number[] }): number {
-  const active = v.frets.filter(f => f > 0)
-  return active.length ? Math.min(...active) : 0
-}
 
 // Las tríadas en grupos de cuerdas solo son voicings completos del acorde mayor y del menor:
 // en un 7, 6, add9 o 9 les falta la nota que le da nombre al acorde.
@@ -73,9 +68,9 @@ export default function ChordBuilderPage() {
     return () => window.removeEventListener("keydown", onKey)
   }, [prev, next])
 
-  const bf = voicing ? baseFretOf(voicing) : 0
   const mainLabel = voicing?.shape ? `FORMA ${voicing.shape}` : voicing?.label ? voicing.label.split(" · ")[0] : "TRÍADA"
-  const subLabel  = voicing?.label ? voicing.label.split(" · ")[1] : bf <= 1 ? "ABIERTA" : `TRASTE ${bf}`
+  // ABIERTA solo si suena alguna cuerda al aire (F 133211 es TRASTE 1; A x02220, ABIERTA)
+  const subLabel  = voicing?.label ? voicing.label.split(" · ")[1] : voicing ? voicingPositionLabel(voicing.frets) : ""
 
   const arrowStyle: React.CSSProperties = {
     width: 32, height: 32, borderRadius: 8, flexShrink: 0,

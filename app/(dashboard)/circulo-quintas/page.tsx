@@ -5,20 +5,21 @@ import Link from "next/link"
 import dynamic from "next/dynamic"
 import type { CircleSelection } from "@/components/CircleOfFifths"
 const CircleOfFifths = dynamic(() => import("@/components/CircleOfFifths"), { ssr: false })
-import { CIRCLE_NOTES, keyScaleNotes } from "@/data/circle"
-import {
-  DEGREE_COLORS, DEGREE_LABELS,
-  MAJOR_TRIADS, MINOR_TRIADS,
-} from "@/data/scales"
+import { CIRCLE_NOTES, CIRCLE_FUNC_COLOR, keyScaleNotes } from "@/data/circle"
+import { DEGREE_COLORS, SCALE_TYPES, degreeColor } from "@/data/scales"
+import { mainCadence } from "@/lib/harmony"
 
 export default function CirculoQuintasPage() {
   const [selected, setSelected] = useState<CircleSelection | null>({
     name: "C", kind: "major", rootIdx: 0, sharps: 0, hue: 70,
   })
 
-  const triads = selected?.kind === "minor" ? MINOR_TRIADS : MAJOR_TRIADS
-  // Deletreadas desde el nombre de la tonalidad: en F mayor la 4ª es Bb, no A#
+  // Deletreadas desde el nombre de la tonalidad: en F mayor la 4ª es Bb, no A#. Cada nota con su
+  // grado en arábigos y su alteración (en menor: 1 2 b3 4 5 b6 b7), como en Escalas
   const notes = selected ? keyScaleNotes(selected.name, selected.kind) : []
+  const degrees = SCALE_TYPES.find(s => s.name === (selected?.kind === "minor" ? "Menor Natural" : "Mayor"))!.degrees
+  // Mayor: I – IV – V. Menor: i – iv – V, con el V mayor (lleva la sensible)
+  const cadence = selected ? mainCadence(selected.name, selected.kind) : null
 
   const idx = CIRCLE_NOTES.findIndex(n => selected?.kind === "major" ? n.major === selected.name : n.minor === selected?.name)
   const note = idx >= 0 ? CIRCLE_NOTES[idx] : null
@@ -70,7 +71,7 @@ export default function CirculoQuintasPage() {
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
                   {notes.map((n, i) => (
                     <div key={i} className="mc-anatomy-note" style={{ minWidth: 44 }}>
-                      <span className="mc-anatomy-deg" style={{ color: DEGREE_COLORS[i] }}>{DEGREE_LABELS[i]}</span>
+                      <span className="mc-anatomy-deg" style={{ color: degreeColor(degrees[i]) }}>{degrees[i]}</span>
                       <span className="mc-anatomy-noteName" style={{ fontSize: 14 }}>{n}</span>
                     </div>
                   ))}
@@ -78,21 +79,19 @@ export default function CirculoQuintasPage() {
               </div>
 
               <div className="mc-info-card">
-                <p className="mc-info-label">Cadencia principal · I – IV – V</p>
+                <p className="mc-info-label">Cadencia principal · {cadence?.chords.map(c => c.roman).join(" – ")}</p>
                 <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                  {[
-                    { deg: "I",  note: notes[0], q: triads[0] },
-                    { deg: "IV", note: notes[3], q: triads[3] },
-                    { deg: "V",  note: notes[4], q: triads[4] },
-                  ].map((c, i) => (
+                  {cadence?.chords.map((c, i) => (
                     <div key={i} className="mc-cadence-card">
-                      <span className="mc-cadence-deg">{c.deg}</span>
-                      <span className="mc-cadence-name">{c.note}{c.q.symbol}</span>
+                      <span className="mc-cadence-deg">{c.roman}</span>
+                      <span className="mc-cadence-name">{c.name}</span>
                     </div>
                   ))}
                 </div>
-                <p style={{ fontSize: 11, color: "rgba(255,255,255,0.505)", marginTop: 10, fontFamily: "var(--font-mono)", letterSpacing: "0.04em" }}>
-                  La progresión más común en {selected.kind === "major" ? "mayor" : "menor"}.
+                <p style={{ fontSize: 11, color: "var(--text-3)", marginTop: 10, fontFamily: "var(--font-mono)", letterSpacing: "0.04em", lineHeight: 1.5 }}>
+                  {cadence?.leadingTone
+                    ? `La progresión más común en menor. El V se toca mayor (de la menor armónica): su 3ª, ${cadence.leadingTone}, es la sensible que sube medio tono a la tónica.`
+                    : "La progresión más común en mayor."}
                 </p>
               </div>
 
@@ -102,6 +101,12 @@ export default function CirculoQuintasPage() {
                   <li>↻ Horario: sube una quinta · +1 sostenido</li>
                   <li>↺ Anti-horario: sube una cuarta · +1 bemol</li>
                   <li>Vecinos cercanos = modulación natural</li>
+                  <li>
+                    Color del grado:{" "}
+                    {(["T", "S", "D"] as const).map((f, i) => (
+                      <span key={f}>{i > 0 && " · "}<span style={{ color: CIRCLE_FUNC_COLOR[f].text }}>{CIRCLE_FUNC_COLOR[f].label}</span></span>
+                    ))}
+                  </li>
                 </ul>
               </div>
 

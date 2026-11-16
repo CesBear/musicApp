@@ -4,7 +4,7 @@ import { useState } from "react"
 import Fretboard from "@/components/Fretboard"
 import {
   ROOT_NAMES, SCALE_TYPES, SCALE_INFO, DEGREE_COLORS,
-  degreeColor, intervalLabel, spellScaleOn, getScalePositions, positionSystem,
+  degreeColor, intervalLabel, spellScaleOn, getScalePositions, positionSystem, positionsByFret,
 } from "@/data/scales"
 import { playScale, playGuitarString } from "@/lib/audio"
 
@@ -153,7 +153,9 @@ export default function EscalasPage() {
 
           <div className="mc-position-row">
             <button onClick={() => setPositionIdx(null)} className={`mc-pos-chip ${positionIdx === null ? "active" : ""}`}>Todas</button>
-            {positions.map((pos, i) => (
+            {/* En orden de traste (el número sigue siendo el de la forma): en Mi pentatónica mayor,
+                la Pos. 1 no entra junto a la cejuela y va al traste 11, así que se lista al final */}
+            {positionsByFret(positions).map(({ pos, idx: i }) => (
               <button key={i} onClick={() => setPositionIdx(positionIdx === i ? null : i)}
                 className={`mc-pos-chip ${positionIdx === i ? "active" : ""}`}>
                 Pos. {i + 1}
@@ -170,7 +172,7 @@ export default function EscalasPage() {
             position={activePosition}
             displayMode={displayMode}
             focusMode={focusMode}
-            onNoteClick={(n) => playGuitarString(n.midi + 12, 0, 0.13)}
+            onNoteClick={(n) => playGuitarString(n.midi, 0, 0.13)}
           />
 
           <div className="mc-legend">

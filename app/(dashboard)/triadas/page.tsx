@@ -1,9 +1,15 @@
 "use client"
 
 import { useState, useMemo, type CSSProperties } from "react"
+
+// Foco de teclado (Tab), no el que deja un click: solo entonces se dibuja el marco de foco
+const keyboardFocus = (el: Element) => { try { return el.matches(":focus-visible") } catch { return true } }
 import FretboardNeck from "@/components/FretboardNeck"
-import { ROOT_NAMES, DEGREE_COLORS, bestRootName, spellNote } from "@/data/scales"
-import { TRIAD_QUALITIES as QUALITIES, TRIAD_STRING_SETS, findTriadShapes, type TriadQuality as Quality, type TriadShape } from "@/data/chords"
+import { ROOT_NAMES, DEGREE_COLORS } from "@/data/scales"
+import {
+  TRIAD_QUALITIES as QUALITIES, TRIAD_STRING_SETS, TRIAD_INVERSION_COLORS, findTriadShapes, spellTriad,
+  type TriadQuality as Quality, type TriadShape,
+} from "@/data/chords"
 
 const STRING_LABELS = ["E", "A", "D", "G", "B", "e"]
 
@@ -14,11 +20,8 @@ const STRING_SETS = [...TRIAD_STRING_SETS].map(ss => ({
   strings: [...ss.strings].reverse() as [number, number, number],
 }))
 
-const INV_COLORS = [
-  DEGREE_COLORS[0],  // root position   → amber
-  DEGREE_COLORS[1],  // 1st inversion   → sky
-  DEGREE_COLORS[2],  // 2nd inversion   → emerald
-]
+// Marfil, plata, grafito: fuera de la paleta de grados (en Escalas el verde es la 3ª, no una inversión)
+const INV_COLORS = TRIAD_INVERSION_COLORS
 const INV_LABELS = ["R", "1ª", "2ª"]
 const INV_NAMES  = ["Posición de raíz", "1ª inversión (3ra en el bajo)", "2ª inversión (5ta en el bajo)"]
 const BASS_NAMES = ["Raíz", "3ra", "5ta"]
@@ -29,6 +32,12 @@ const noteFontSize = (name: string) => name.length > 2 ? 8 : name.length > 1 ? 9
 // ─── Triad Neck SVG ──────────────────────────────────────────────────────────
 
 const R = 12.5
+// Badge de inversión, como superíndice de la nota más aguda (desplazamiento desde su centro).
+// Medido contra todo lo que dibuja el mástil, en las 4 calidades × 4 grupos × 12 raíces: queda
+// fuera del aro de la fundamental (R + 3), de las marcas laterales y los inlays del centro del
+// traste (r 5.5), del traste metálico (a FW/2 del centro) y de las notas y badges vecinos.
+const BADGE_DX = 8
+const BADGE_DY = 15.8
 
 function TriadNeck({ shapes, strings, names, focusId, onFocus }: {
   shapes: TriadShape[]
@@ -37,9 +46,10 @@ function TriadNeck({ shapes, strings, names, focusId, onFocus }: {
   focusId: string | null            // forma resaltada desde la tabla (las demás se atenúan)
   onFocus: (id: string | null) => void
 }) {
+  const [kbFocus, setKbFocus] = useState<string | null>(null)   // forma con foco de teclado (marco visible)
   return (
     <FretboardNeck numFrets={22} activeStrings={new Set(strings)}>
-      {({ sy, noteX, noteShadow }) => shapes.map(shape => {
+      {({ sy, noteX, noteShadow, finish }) => shapes.map(shape => {
         const color = INV_COLORS[shape.inversion]
         const sorted = [...shape.strings].sort((a, b) => a - b) as [number, number, number]
 
@@ -51,16 +61,28 @@ function TriadNeck({ shapes, strings, names, focusId, onFocus }: {
         const maxY  = Math.max(...ys)
         const lineX = (Math.min(...xs) + Math.max(...xs)) / 2
 
+        // Badge arriba a la derecha de la nota aguda: centrado encima chocaba con las marcas
+        // laterales del canto (1ª cuerda) y con los inlays (centro de los trastes 3, 5, 7…).
+        // Si la nota aguda es al aire, va a la izquierda para no pisar la cejuela.
+        const topX = xs[sorted.length - 1]
+        const openTop = shape.frets[sorted.length - 1] === 0
+        const label = `${INV_NAMES[shape.inversion]}, trastes ${Math.min(...shape.frets)} a ${Math.max(...shape.frets)}: ${
+          [...sorted].reverse().map((s, k) => { const i = sorted.length - 1 - k; return `${STRING_LABELS[s]} traste ${shape.frets[i]} ${names[shape.tones[i]]}` }).join(", ")}`
+
         return (
           <g key={shape.id}
             opacity={focusId && focusId !== shape.id ? 0.18 : 1}
             style={{ transition: "opacity 0.18s ease" }}
+            role="group" tabIndex={0} aria-label={label}
             onMouseEnter={() => onFocus(shape.id)}
-            onMouseLeave={() => onFocus(null)}>
+            onMouseLeave={() => onFocus(null)}
+            onFocus={e => { onFocus(shape.id); if (keyboardFocus(e.currentTarget)) setKbFocus(shape.id) }}
+            onBlur={() => { onFocus(null); setKbFocus(k => k === shape.id ? null : k) }}>
             {/* Área de hover de toda la forma: el resaltado no parpadea al pasar de una nota a otra */}
             <rect x={Math.min(...xs) - R - 4} y={minY - R - 4}
               width={Math.max(...xs) - Math.min(...xs) + 2 * R + 8} height={maxY - minY + 2 * R + 8}
-              fill="transparent" />
+              fill="transparent" rx={8} strokeWidth={2} strokeDasharray="4 3"
+              style={{ stroke: kbFocus === shape.id ? "var(--mc-accent)" : "none" }} />
             <line x1={lineX} y1={minY} x2={lineX} y2={maxY}
               stroke={color} strokeWidth={1.5} opacity={0.5} strokeDasharray="3 2" />
 
@@ -75,7 +97,9 @@ function TriadNeck({ shapes, strings, names, focusId, onFocus }: {
                     <circle cx={x} cy={y} r={R + 3} fill="none"
                       stroke={color} strokeWidth={1.4} opacity={0.75} />
                   )}
-                  <circle cx={x} cy={y} r={R} fill={color} filter={`url(#${noteShadow})`} />
+                  {/* el borde oscuro separa plata y marfil del maple claro */}
+                  <circle cx={x} cy={y} r={R} fill={color} filter={`url(#${noteShadow})`}
+                    stroke="rgba(10,8,6,0.45)" strokeWidth={1} />
                   <text x={x} y={y + 0.5} textAnchor="middle" dominantBaseline="middle"
                     fontSize={noteFontSize(name)}
                     fontWeight="700" fill="#0a0806"
@@ -86,9 +110,11 @@ function TriadNeck({ shapes, strings, names, focusId, onFocus }: {
               )
             })}
 
-            {/* Badge de inversión sobre la nota superior */}
-            <text x={xs[sorted.length - 1]} y={minY - R - 6}
-              textAnchor="middle" fontSize={10} fontWeight="700" fill={color}
+            {/* Badge de inversión, arriba a la derecha de la nota aguda */}
+            <text x={openTop ? topX - BADGE_DX : topX + BADGE_DX} y={minY - BADGE_DY}
+              textAnchor={openTop ? "end" : "start"} fontSize={10} fontWeight="700" fill={finish === "maple" ? "#1a1612" : color}
+              /* halo: en la 1ª cuerda el badge cruza el canto del diapasón (madera ↔ fondo de la página) */
+              stroke={finish === "maple" ? "rgba(255,250,240,0.85)" : "rgba(10,8,6,0.85)"} strokeWidth={2.5} paintOrder="stroke"
               style={{ fontFamily: "var(--font-mono)", pointerEvents: "none" }}>
               {INV_LABELS[shape.inversion]}
             </text>
@@ -105,10 +131,11 @@ function TriadNeck({ shapes, strings, names, focusId, onFocus }: {
 // nota en un círculo del color de la inversión (con anillo en la fundamental),
 // igual que en el mástil.
 
-function TriadTab({ shapes, strings, names, focusId, onFocus }: {
+function TriadTab({ shapes, strings, names, degrees, focusId, onFocus }: {
   shapes: TriadShape[]
   strings: [number, number, number]   // de aguda a grave
   names: [string, string, string]
+  degrees: [string, string, string]   // grado de fundamental, 3ª y 5ª ("1", "b3", "#5"…)
   focusId: string | null
   onFocus: (id: string | null) => void
 }) {
@@ -143,12 +170,14 @@ function TriadTab({ shapes, strings, names, focusId, onFocus }: {
                 return { str, fret: s.frets[i], tone: s.tones[i] }
               })
               return (
-                <div key={s.id} className="mc-tt-col" role="group"
-                  aria-label={`${INV_NAMES[s.inversion]}, trastes ${lo} a ${hi}: ${cells.map(c => `${STRING_LABELS[c.str]} traste ${c.fret} ${names[c.tone]}`).join(", ")}`}
+                <div key={s.id} className="mc-tt-col" role="group" tabIndex={0}
+                  aria-label={`${INV_NAMES[s.inversion]}, trastes ${lo} a ${hi}: ${cells.map(c => `${STRING_LABELS[c.str]} traste ${c.fret} ${names[c.tone]} (${degrees[c.tone]})`).join(", ")}`}
                   data-focus={focusId === s.id || undefined}
                   style={{ "--inv": INV_COLORS[s.inversion] } as CSSProperties}
                   onMouseEnter={() => onFocus(s.id)}
-                  onMouseLeave={() => onFocus(null)}>
+                  onMouseLeave={() => onFocus(null)}
+                  onFocus={() => onFocus(s.id)}
+                  onBlur={() => onFocus(null)}>
                   <div className="mc-tt-head">
                     <span className="mc-tt-inv">{INV_LABELS[s.inversion]}</span>
                     <span className="mc-tt-bass">{BASS_NAMES[s.inversion]} en el bajo</span>
@@ -161,6 +190,14 @@ function TriadTab({ shapes, strings, names, focusId, onFocus }: {
                         <span className={`mc-tt-note${c.tone === 0 ? " root" : ""}`}
                           style={{ fontSize: noteFontSize(names[c.tone]) }}>
                           {names[c.tone]}
+                        </span>
+                        {/* Grado de la voz, a la derecha de la nota (el traste va a la izquierda) */}
+                        <span style={{
+                          position: "absolute", left: "calc(50% + 17px)", padding: "0 3px",
+                          fontFamily: "var(--font-mono)", fontSize: 11.5, fontWeight: 600, lineHeight: "16px",
+                          color: "var(--text-2)", background: "var(--tt-bg)", transition: "background 0.15s",
+                        }}>
+                          {degrees[c.tone]}
                         </span>
                       </div>
                     ))}
@@ -192,8 +229,7 @@ export default function TriadasPage() {
   )
 
   // Nombre con menos alteraciones (Ab menor → G#m) y cada nota con la letra de su grado (C° = C Eb Gb)
-  const rootNote = bestRootName(rootIdx, qDef.degrees)
-  const names    = qDef.degrees.map(d => spellNote(rootNote, d)) as [string, string, string]
+  const { root: rootNote, names } = spellTriad(rootIdx, quality)
 
   return (
     <div className="flex flex-col gap-8">
@@ -209,14 +245,14 @@ export default function TriadasPage() {
             </span>
           </h1>
           <p className="mc-lede">
-            Todas las posiciones e inversiones de la tríada en el mástil.
+            Las formas cerradas de la tríada en grupos de tres cuerdas vecinas, en sus tres inversiones, por todo el mástil.
           </p>
           <div className="mc-meta-row">
             <span className="mc-mono-tag" style={{ textTransform: "none" }}>{names.join(" · ")}</span>
             <span className="mc-meta-sep">·</span>
             <span className="mc-meta-text">{qDef.intervals.join(" · ")} semitonos</span>
             <span className="mc-meta-sep">·</span>
-            <span className="mc-meta-text">{shapes.length} posiciones en {stringSet.name}</span>
+            <span className="mc-meta-text">{shapes.length} formas en {stringSet.name}</span>
           </div>
         </div>
       </div>
@@ -263,7 +299,7 @@ export default function TriadasPage() {
             <p className="mc-info-label">Tríada simétrica</p>
             <p style={{ fontSize: 12.5, color: "rgba(255,255,255,0.673)", lineHeight: 1.6, marginTop: 6 }}>
               La tríada aumentada son <strong style={{ color: "rgba(255,255,255,0.86)" }}>dos terceras mayores apiladas</strong> (4+4 semitonos), y de la 5ª aumentada
-              a la octava hay otra 3ª mayor: divide la octava en tres partes iguales. Por eso <strong style={{ color: "rgba(255,255,255,0.86)" }}>C+, E+ y Ab+</strong> suenan
+              a la octava quedan otros 4 semitonos (en C+, de G# a C hay una 4ª disminuida, que suena igual que una 3ª mayor): divide la octava en tres partes iguales. Por eso <strong style={{ color: "rgba(255,255,255,0.86)" }}>C+, E+ y Ab+</strong> suenan
               las mismas notas (escritas distinto: C E G#, E G# B#, Ab C E) y, en cada grupo de cuerdas, sus inversiones tienen la misma forma: solo cambia el traste.
             </p>
           </div>
@@ -273,7 +309,7 @@ export default function TriadasPage() {
             <p className="mc-info-label">Dos terceras menores</p>
             <p style={{ fontSize: 12.5, color: "rgba(255,255,255,0.673)", lineHeight: 1.6, marginTop: 6 }}>
               La tríada disminuida son <strong style={{ color: "rgba(255,255,255,0.86)" }}>dos terceras menores apiladas</strong> (3+3 semitonos): 1 · b3 · b5.
-              No es simétrica: de la b5 a la octava hay 6 semitonos, así que <strong style={{ color: "rgba(255,255,255,0.86)" }}>C° = C Eb Gb</strong> y Eb° = Eb Gb Bbb son acordes distintos.
+              No es simétrica: de la b5 a la octava hay 6 semitonos, así que <strong style={{ color: "rgba(255,255,255,0.86)" }}>C° = C Eb Gb</strong> y D#° = D# F# A (3 trastes más arriba) son acordes distintos.
               Si le sumas otra 3ª menor obtienes el <strong style={{ color: "rgba(255,255,255,0.86)" }}>acorde de 7ª disminuida</strong> (C°7 = C Eb Gb Bbb): ese sí divide la octava
               en cuatro partes iguales y se repite cada 3 trastes.
             </p>
@@ -301,7 +337,8 @@ export default function TriadasPage() {
       {/* Fretboard */}
       <div className="mc-section">
         <div className="mc-section-head">
-          <span className="mc-eyebrow">Posiciones en el mástil — {stringSet.label}</span>
+          {/* El nombre de las cuerdas no pasa a mayúsculas: "e · B · G", la e aguda no es la E grave */}
+          <span className="mc-eyebrow">Posiciones en el mástil — <span style={{ textTransform: "none" }}>{stringSet.label}</span></span>
           <span className="mc-section-hint">{shapes.length} formas</span>
         </div>
 
@@ -332,9 +369,9 @@ export default function TriadasPage() {
       <div className="mc-section">
         <div className="mc-section-head">
           <span className="mc-eyebrow">Tabla de posiciones</span>
-          <span className="mc-section-hint">Pasa el cursor sobre una forma para verla en el mástil</span>
+          <span className="mc-section-hint">Pasa el cursor (o el foco, con Tab) sobre una forma para verla en el mástil</span>
         </div>
-        <TriadTab shapes={shapes} strings={stringSet.strings} names={names} focusId={focusId} onFocus={setFocusId} />
+        <TriadTab shapes={shapes} strings={stringSet.strings} names={names} degrees={qDef.degrees} focusId={focusId} onFocus={setFocusId} />
       </div>
 
     </div>

@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test"
 
 // La tabla de posiciones es una tablatura: una columna por forma, cuerdas de aguda a grave.
-// Cada columna se anuncia como "<inversión>, trastes a a b: <cuerda> traste <n> <nota>, …".
+// Cada columna se anuncia como "<inversión>, trastes a a b: <cuerda> traste <n> <nota> (<grado>), …".
 const columns = (page: import("@playwright/test").Page) =>
   page.locator(".mc-tt-col").evaluateAll(cs => cs.map(c => c.getAttribute("aria-label")))
 const groupSizes = (page: import("@playwright/test").Page) =>
@@ -10,12 +10,12 @@ const groupSizes = (page: import("@playwright/test").Page) =>
 test("Tríadas: la tabla lee cada forma como tablatura (A mayor, cuerdas 1–3)", async ({ page }) => {
   await page.goto("/triadas", { waitUntil: "networkidle" })
   expect(await columns(page)).toEqual([
-    "Posición de raíz, trastes 0 a 2: e traste 0 E, B traste 2 C#, G traste 2 A",
-    "1ª inversión (3ra en el bajo), trastes 5 a 6: e traste 5 A, B traste 5 E, G traste 6 C#",
-    "2ª inversión (5ta en el bajo), trastes 9 a 10: e traste 9 C#, B traste 10 A, G traste 9 E",
-    "Posición de raíz, trastes 12 a 14: e traste 12 E, B traste 14 C#, G traste 14 A",
-    "1ª inversión (3ra en el bajo), trastes 17 a 18: e traste 17 A, B traste 17 E, G traste 18 C#",
-    "2ª inversión (5ta en el bajo), trastes 21 a 22: e traste 21 C#, B traste 22 A, G traste 21 E",
+    "Posición de raíz, trastes 0 a 2: e traste 0 E (5), B traste 2 C# (3), G traste 2 A (1)",
+    "1ª inversión (3ra en el bajo), trastes 5 a 6: e traste 5 A (1), B traste 5 E (5), G traste 6 C# (3)",
+    "2ª inversión (5ta en el bajo), trastes 9 a 10: e traste 9 C# (3), B traste 10 A (1), G traste 9 E (5)",
+    "Posición de raíz, trastes 12 a 14: e traste 12 E (5), B traste 14 C# (3), G traste 14 A (1)",
+    "1ª inversión (3ra en el bajo), trastes 17 a 18: e traste 17 A (1), B traste 17 E (5), G traste 18 C# (3)",
+    "2ª inversión (5ta en el bajo), trastes 21 a 22: e traste 21 C# (3), B traste 22 A (1), G traste 21 E (5)",
   ])
   expect(await groupSizes(page)).toEqual([["Primera octava", 3], ["Segunda octava · +12 trastes", 3]])
 })
@@ -25,11 +25,11 @@ test("Tríadas: una forma que cruza el traste 12 queda en la primera octava (C m
   await page.getByRole("button", { name: "C", exact: true }).click()
   await page.locator("button").filter({ hasText: "Cuerdas 4–6" }).click()
   expect(await columns(page)).toEqual([
-    "2ª inversión (5ta en el bajo), trastes 2 a 3: D traste 2 E, A traste 3 C, E traste 3 G",
-    "Posición de raíz, trastes 5 a 8: D traste 5 G, A traste 7 E, E traste 8 C",
-    "1ª inversión (3ra en el bajo), trastes 10 a 12: D traste 10 C, A traste 10 G, E traste 12 E",
-    "2ª inversión (5ta en el bajo), trastes 14 a 15: D traste 14 E, A traste 15 C, E traste 15 G",
-    "Posición de raíz, trastes 17 a 20: D traste 17 G, A traste 19 E, E traste 20 C",
+    "2ª inversión (5ta en el bajo), trastes 2 a 3: D traste 2 E (3), A traste 3 C (1), E traste 3 G (5)",
+    "Posición de raíz, trastes 5 a 8: D traste 5 G (5), A traste 7 E (3), E traste 8 C (1)",
+    "1ª inversión (3ra en el bajo), trastes 10 a 12: D traste 10 C (1), A traste 10 G (5), E traste 12 E (3)",
+    "2ª inversión (5ta en el bajo), trastes 14 a 15: D traste 14 E (3), A traste 15 C (1), E traste 15 G (5)",
+    "Posición de raíz, trastes 17 a 20: D traste 17 G (5), A traste 19 E (3), E traste 20 C (1)",
   ])
   expect(await groupSizes(page)).toEqual([["Primera octava", 3], ["Segunda octava · +12 trastes", 2]])
 })

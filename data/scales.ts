@@ -57,10 +57,10 @@ export type ScaleInfo = { mood: string; description: string; improv: string }
 
 export const SCALE_INFO: Record<string, ScaleInfo> = {
   "Mayor":                { mood: "Bright · Estable",     description: "Optimista, completamente resuelta — la base de la música occidental.",                improv: "Progresiones I–IV–V, melodías alegres." },
-  "Menor Natural":        { mood: "Dark · Melancólico",   description: "Introspectiva, dramática — la base del rock, blues, clásica.",                          improv: "i–VI–III–VII, baladas, rock alternativo." },
+  "Menor Natural":        { mood: "Dark · Melancólico",   description: "Introspectiva, dramática — muy presente en el rock, el pop y la clásica.",          improv: "i–VI–III–VII, baladas, rock alternativo." },
   "Menor Armónica":       { mood: "Exotic · Tense",       description: "Menor con séptima mayor (sensible). Tensión dramática que resuelve a la tónica con fuerza.", improv: "Acordes V7 en tonalidades menores." },
   "Menor Melódica":       { mood: "Sofisticado · Jazz",   description: "Menor con sexta y séptima mayores. En clásica solo al subir; en jazz, igual al subir y al bajar.", improv: "Jazz sobre acordes m(maj7) y m6." },
-  "Pentatónica Mayor":    { mood: "Open · Vocal",         description: "Cinco notas que suenan naturales sobre cualquier acorde mayor.",                        improv: "Country, pop, rock mayor. La más segura." },
+  "Pentatónica Mayor":    { mood: "Open · Vocal",         description: "Cinco notas que suenan naturales sobre el acorde mayor de su tónica.",                 improv: "Country, pop, rock mayor. La más segura." },
   "Pentatónica Menor":    { mood: "Raw · Bluesy",         description: "Las cinco notas del rock y el blues. La más usada en guitarra eléctrica.",              improv: "Hendrix, Clapton, Page. Blues en I, IV, V." },
   "Blues Menor":          { mood: "Gritty · Soulful",     description: "Pentatónica menor con la nota azul (b5). El sabor del blues clásico.",                  improv: "El b5 como nota de paso entre 4 y 5." },
   "Blues Mayor":          { mood: "Sweet · Country",      description: "Pentatónica mayor con la nota azul (b3). El lado alegre del blues.",                    improv: "Country, southern rock. La b3 como nota de paso hacia la 3 (hammer-on o slide)." },
@@ -111,12 +111,21 @@ export const degreeColor = (degree: string) => DEGREE_COLORS[(degreeNumber(degre
 // As an interval from the root, the 1st degree reads "R"
 export const intervalLabel = (degree: string) => degree === "1" ? "R" : degree
 
+// Degrees a 7-note scale can spell, one per letter. "b4" or "#3" (and "#6", "#7", "b1"…)
+// would name a pitch that has its own degree: in C D Eb E G A Bb the E is the 3rd, not a "b4".
+const SCALE_DEGREE_SPELLINGS = new Set(["1", "b2", "2", "#2", "b3", "3", "4", "#4", "b5", "5", "#5", "b6", "6", "b7", "7"])
+
 // Spell bare intervals as degrees. A 7-note scale gets one degree per letter, so
-// Lidia's semitone 6 is "#4" and Locria's is "b5"; anything else uses DEGREE_SYMBOLS.
+// Lidia's semitone 6 is "#4" and Locria's is "b5". A 7-note set that only fits the
+// letters by bending one into its neighbour (b3 and 3 together: C D Eb E G A Bb) is
+// not a heptatonic scale and, like anything else, uses DEGREE_SYMBOLS.
 export function spellDegrees(intervals: number[]): string[] {
   if (intervals.length === 7) {
     const alter = intervals.map((iv, i) => iv - MAJOR_SCALE[i])
-    if (alter.every(a => Math.abs(a) <= 1)) return alter.map((a, i) => (a < 0 ? "b" : a > 0 ? "#" : "") + (i + 1))
+    if (alter.every(a => Math.abs(a) <= 1)) {
+      const spelled = alter.map((a, i) => (a < 0 ? "b" : a > 0 ? "#" : "") + (i + 1))
+      if (spelled.every(d => SCALE_DEGREE_SPELLINGS.has(d))) return spelled
+    }
   }
   return intervals.map(iv => DEGREE_SYMBOLS[((iv % 12) + 12) % 12])
 }
@@ -141,6 +150,35 @@ export function spellNote(rootName: string, degree: string): string {
 
 export const spellScale = (rootName: string, degrees: string[]) => degrees.map(d => spellNote(rootName, d))
 
+// Accepts "Bb", "B♭", "F𝄪", "B𝄫"…: the UI mixes ASCII and Unicode accidentals
+const asciiNote = (n: string) => n.replace(/𝄪/g, "##").replace(/𝄫/g, "bb").replace(/♯/g, "#").replace(/♭/g, "b")
+
+/** Degree of an already spelled note above a spelled root, read from the letters:
+ *  over C, E is "3" and Eb "b3" (never "b4"); over B, D# is "3" and over C, D# is "#2". */
+export function degreeOf(rootName: string, note: string): string {
+  const r = asciiNote(rootName), x = asciiNote(note)
+  const n = (LETTERS.indexOf(x[0]) - LETTERS.indexOf(r[0]) + 7) % 7 + 1
+  const a = ((notePc(x) - notePc(r) - MAJOR_SCALE[n - 1]) % 12 + 18) % 12 - 6
+  return (a > 0 ? "#".repeat(a) : "b".repeat(-a)) + n
+}
+
+/** Degree of each note of a set from its spelled names (noteNames[i] goes with intervals[i]):
+ *  the letters decide, so C D Eb E G A Bb reads 1 2 b3 3 5 6 b7 and the label always agrees
+ *  with the note shown. Without names, or without the root among them, spellDegrees. */
+export function degreesFromNames(intervals: number[], noteNames?: string[]): string[] {
+  const r = intervals.findIndex(iv => ((iv % 12) + 12) % 12 === 0)
+  if (!noteNames || noteNames.length !== intervals.length || r < 0) return spellDegrees(intervals)
+  return noteNames.map(n => degreeOf(noteNames[r], n))
+}
+
+/** A spelled note as it is said in Spanish, for screen readers: "F##" → "Fa doble sostenido". */
+export function spokenNote(note: string): string {
+  const x = asciiNote(note)
+  const name = ["Do", "Re", "Mi", "Fa", "Sol", "La", "Si"][LETTERS.indexOf(x[0])] ?? x[0]
+  const acc  = { "#": " sostenido", "##": " doble sostenido", b: " bemol", bb: " doble bemol" }[x.slice(1)] ?? ""
+  return name + acc
+}
+
 // A double accidental counts as many single ones: reading Fx is far harder than F#
 const accidentalCost = (notes: string[]) => notes.reduce((n, x) => n + (x.length - 1) ** 2 * (x.length > 2 ? 5 : 1), 0)
 
@@ -163,10 +201,26 @@ export function plainEnharmonic(note: string): string {
 // A scale on pitch class `pc`, spelled. Blues scales take their root name from their
 // pentatonic (Eb blues, not D#), and the double accidentals that only blues and
 // symmetric scales can still produce are written as the plain enharmonic (Eb blues:
-// A, not Bbb). 7-note scales and pentatonics never need that rewrite.
+// A, not Bbb). 5- and 7-note scales are never rewritten: one letter per degree.
+// Harmonic and melodic minor keep the name of the natural minor on the same note, as in
+// any textbook: G# menor armónica = G# A# B C# D# E F## (the leading tone is a double
+// sharp), not Ab Bb Cb Db Eb Fb G, a key that doesn't exist (7 flats plus Fb).
 export function spellScaleOn(pc: number, scale: ScaleType): { root: string; notes: string[] } {
-  const root = bestRootName(pc, scale.group === "blues" ? bluesParent(scale).degrees : scale.degrees)
-  return { root, notes: spellScale(root, scale.degrees).map(plainEnharmonic) }
+  const nameFrom = scale.group === "blues" ? bluesParent(scale)
+    : scale.group === "minor" ? SCALE_TYPES.find(s => s.name === "Menor Natural")!
+    : scale
+  const root  = bestRootName(pc, nameFrom.degrees)
+  const notes = spellScale(root, scale.degrees)
+  const n = scale.intervals.length
+  return { root, notes: n === 5 || n === 7 ? notes : notes.map(plainEnharmonic) }
+}
+
+/** Order to list a scale's positions along the neck, lowest fret first. Each keeps its
+ *  shape number (Pos. 1 = the shape that starts on the root on the low E), so in E major
+ *  pentatonic, whose Pos. 1 doesn't fit at the nut and sits at frets 11–14, the list reads
+ *  Pos. 2 (1–5), 3, 4, 5, 1 instead of jumping from fret 11 back to fret 1. */
+export function positionsByFret<P extends { startFret: number }>(positions: P[]): { pos: P; idx: number }[] {
+  return positions.map((pos, idx) => ({ pos, idx })).sort((a, b) => a.pos.startFret - b.pos.startFret || a.idx - b.idx)
 }
 
 // ─── Positions on the neck ────────────────────────────────────────────────────

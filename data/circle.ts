@@ -1,5 +1,6 @@
 // Circle of Fifths layout data
 import { SCALE_TYPES, spellScale } from "./scales"
+import type { Func } from "@/lib/harmony"
 
 export type CircleNote = {
   major: string
@@ -28,4 +29,15 @@ export const CIRCLE_NOTES: CircleNote[] = [
 export function keyScaleNotes(name: string, kind: "major" | "minor"): string[] {
   const scale = SCALE_TYPES.find(s => s.name === (kind === "major" ? "Mayor" : "Menor Natural"))!
   return spellScale(name.replace(/m$/, ""), scale.degrees)
+}
+
+// Color de cada grado en el círculo según su función armónica, la misma que usa Progresiones
+// (lib/harmony DEGREE_FUNC): tónica = I iii vi · i ♭III; subdominante = ii IV · ii° iv ♭VI;
+// dominante = V vii° · v ♭VII. Claros (L 0.86) para leerse ≥ 4.5:1 sobre las casillas oscuras.
+export const CIRCLE_FUNC_COLOR: Record<Exclude<Func, "color">, { text: string; glow: string; label: string }> = {
+  // Mismos tonos que Progresiones (tónica verde, subdominante amarillo, dominante rojo), con la
+  // luminosidad alta que necesita el texto sobre las casillas (contraste ≥ 4.5:1 medido con L 0.86)
+  T: { text: "oklch(0.86 0.13 150)", glow: "oklch(0.68 0.13 150 / 0.6)", label: "tónica" },
+  S: { text: "oklch(0.86 0.13 95)",  glow: "oklch(0.78 0.14 90 / 0.6)",  label: "subdominante" },
+  D: { text: "oklch(0.86 0.12 28)",  glow: "oklch(0.62 0.15 28 / 0.6)",  label: "dominante" },
 }

@@ -14,13 +14,32 @@ interface Props {
   hideLevel?: boolean   // oculta la etiqueta "AVANZADO" de los acordes altos en el mástil
 }
 
+// Foco de teclado (Tab), no el que deja un click: solo entonces se resalta la cuerda
+const keyboardFocus = (el: Element) => { try { return el.matches(":focus-visible") } catch { return true } }
+
+// Nombre de cada cuerda al aire (Mi grave → mi aguda), para lectores de pantalla
+const STRING_NAMES = ["Mi", "La", "Re", "Sol", "Si", "Mi"]
+
+/** Ventana de trastes del diagrama: desde la cejuela si todo cabe en los trastes 1–4; si no,
+ *  desde el traste más bajo pisado. Tiene al menos 4 filas y crece hasta el traste más alto,
+ *  para que ninguna nota quede fuera (Csus2 8-10-12-12-8-8 necesita 5 filas). */
+export function diagramWindow(frets: number[]): { baseFret: number; rows: number } {
+  const pressed  = frets.filter(f => f > 0)
+  const minFret  = pressed.length > 0 ? Math.min(...pressed) : 1
+  const maxFret  = pressed.length > 0 ? Math.max(...pressed) : 1
+  const baseFret = maxFret <= 4 ? 1 : minFret
+  return { baseFret, rows: Math.max(4, maxFret - baseFret + 1) }
+}
+
 export default function ChordDiagram({ voicing, name, symbol = "", size = "lg", onPlay, onStringPlay, hideLevel = false }: Props) {
   const [hoveredStr, setHoveredStr] = useState<number | null>(null)
+  const [focusedStr, setFocusedStr] = useState<number | null>(null)
   const scale = size === "xs" ? 0.54 : size === "sm" ? 0.7 : size === "md" ? 0.88 : 1.05
+  const { baseFret, rows: ROWS } = diagramWindow(voicing.frets)
   const SW = 150 * scale
-  const SH = 195 * scale
   const SS = 22 * scale
   const FS = 28 * scale
+  const SH = (195 + (ROWS - 4) * 28) * scale   // cada fila extra suma un traste de alto
   const LM = 22 * scale
   const TM = 36 * scale
   const R  = 8.5  * scale
@@ -28,11 +47,6 @@ export default function ChordDiagram({ voicing, name, symbol = "", size = "lg", 
   const stringX = (i: number) => LM + i * SS
   const fretY = (row: number) => TM + row * FS
 
-  const activeFrets = voicing.frets.filter(f => f > 0)
-  const minFret = activeFrets.length > 0 ? Math.min(...activeFrets) : 1
-  const maxFret = activeFrets.length > 0 ? Math.max(...activeFrets) : 1
-  // Desde la cejuela solo si todo cabe en los trastes 1–4; si no, la ventana empieza en el traste más bajo
-  const baseFret = maxFret <= 4 ? 1 : minFret
   const showFretNum = baseFret > 1
   const relFret = (abs: number) => abs - baseFret + 1
 
@@ -93,21 +107,21 @@ export default function ChordDiagram({ voicing, name, symbol = "", size = "lg", 
         )}
 
         {/* Fret lines */}
-        {[1,2,3,4].map(row => (
+        {Array.from({ length: ROWS }, (_, k) => k + 1).map(row => (
           <line key={row} x1={stringX(0)} y1={fretY(row)} x2={stringX(5)} y2={fretY(row)}
             stroke="rgba(255,255,255,0.187)" strokeWidth={1.1*scale} />
         ))}
 
         {/* String lines */}
         {[0,1,2,3,4,5].map(i => (
-          <line key={i} x1={stringX(i)} y1={TM} x2={stringX(i)} y2={fretY(4)}
+          <line key={i} x1={stringX(i)} y1={TM} x2={stringX(i)} y2={fretY(ROWS)}
             stroke="rgba(255,255,255,0.429)" strokeWidth={(2.4 - i * 0.32) * scale} />
         ))}
 
         {/* Barre */}
         {voicing.barre && (() => {
           const row = relFret(voicing.barre.fret)
-          if (row < 1 || row > 4) return null
+          if (row < 1 || row > ROWS) return null
           const y = fretY(row) - FS / 2
           const x1 = stringX(voicing.barre.from) - R
           const x2 = stringX(voicing.barre.to) + R
@@ -119,7 +133,7 @@ export default function ChordDiagram({ voicing, name, symbol = "", size = "lg", 
         {voicing.frets.map((fret, i) => {
           if (fret <= 0) return null
           const row = relFret(fret)
-          if (row < 1 || row > 4) return null
+          if (row < 1 || row > ROWS) return null
           const isBarre = voicing.barre && fret === voicing.barre.fret && i >= voicing.barre.from && i <= voicing.barre.to
           if (isBarre) return null
           const x = stringX(i)
@@ -139,9 +153,10 @@ export default function ChordDiagram({ voicing, name, symbol = "", size = "lg", 
           )
         })}
 
-        {/* Clickable string hit areas */}
+        {/* Clickable string hit areas (ratón y teclado: Tab + Enter/Espacio) */}
         {onStringPlay && voicing.frets.map((fret, i) => {
           if (fret < 0) return null
+          const focused = focusedStr === i
           return (
             <rect
               key={`hit-${i}`}
@@ -150,11 +165,20 @@ export default function ChordDiagram({ voicing, name, symbol = "", size = "lg", 
               width={SS}
               height={SH}
               rx={3 * scale}
-              fill={hoveredStr === i ? "rgba(255,255,255,0.105)" : "transparent"}
-              style={{ cursor: "pointer" }}
+              fill={hoveredStr === i || focused ? "rgba(255,255,255,0.105)" : "transparent"}
+              strokeWidth={2 * scale}
+              style={{ cursor: "pointer", stroke: focused ? "var(--mc-accent)" : "none" }}
+              role="button"
+              tabIndex={0}
+              aria-label={`Tocar cuerda ${6 - i} (${STRING_NAMES[i]}), ${fret === 0 ? "al aire" : `traste ${fret}`}`}
               onMouseEnter={() => setHoveredStr(i)}
               onMouseLeave={() => setHoveredStr(null)}
+              onFocus={e => { if (keyboardFocus(e.currentTarget)) setFocusedStr(i) }}
+              onBlur={() => setFocusedStr(null)}
               onClick={() => onStringPlay(i, fret)}
+              onKeyDown={e => {
+                if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onStringPlay(i, fret) }
+              }}
             />
           )
         })}
