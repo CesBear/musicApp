@@ -1,0 +1,26 @@
+# Lo que `vercel deploy` (CLI) NO debe subir. El CLI no lee .gitignore: solo excluye por su
+# cuenta .git, node_modules, .next, .vercel, .env.local y .env.*.local. Todo lo demás se sube
+# como código fuente del deployment. Patrones con la sintaxis de .gitignore.
+
+# Secretos y sesiones
+/credentials/
+/tests/e2e/.auth/
+/.claude/
+.env
+.env.*
+*.pem
+
+# Resultados de pruebas y artefactos locales
+/test-results/
+/playwright-report/
+/coverage/
+/out/
+/build/
+*.tsbuildinfo
+*.log
+.DS_Store
+
+# Material fuente pesado que no se usa al compilar ni en runtime
+# (las muestras convertidas viven en public/samples, el libro en docs/ no lo lee la app)
+/vendor/
+/docs/

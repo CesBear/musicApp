@@ -4,7 +4,9 @@ import { NextResponse } from "next/server"
 const PUBLIC_PATHS = ["/login", "/register"]
 
 export default auth((req) => {
-  const isLoggedIn  = !!req.auth
+  // Un token sin user.id (emitido antes del callback jwt) no sirve para las APIs (responden 401):
+  // se trata como sesión vencida y se pide login de nuevo.
+  const isLoggedIn  = !!req.auth?.user?.id
   const isPublicPage = PUBLIC_PATHS.includes(req.nextUrl.pathname)
 
   if (!isLoggedIn && !isPublicPage) {

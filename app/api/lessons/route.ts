@@ -1,32 +1,31 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/auth"
-import { redis } from "@/lib/redis"
+import { addRecord, listRecords } from "@/lib/records"
+import { parseNewLesson, readJsonObject } from "@/lib/validate"
 import type { Lesson } from "@/lib/storage"
 
 export async function GET() {
-  const session = await auth()
-  if (!session) return NextResponse.json([], { status: 401 })
+  const userId = (await auth())?.user?.id
+  if (!userId) return NextResponse.json([], { status: 401 })
 
-  const data = await redis.get<Lesson[]>(`lessons:${session.user.id}`) ?? []
-  return NextResponse.json(data)
+  return NextResponse.json(await listRecords<Lesson>("lessons", userId))
 }
 
 export async function POST(req: Request) {
-  const session = await auth()
-  if (!session) return NextResponse.json({}, { status: 401 })
+  const userId = (await auth())?.user?.id
+  if (!userId) return NextResponse.json({}, { status: 401 })
 
-  const body = await req.json()
-  const key  = `lessons:${session.user.id}`
-  const all  = await redis.get<Lesson[]>(key) ?? []
-  const now  = new Date().toISOString()
+  const body = await readJsonObject(req)
+  if (body instanceof Response) return body
+  const fields = parseNewLesson(body)
+  if (fields instanceof Response) return fields
 
+  const now = new Date().toISOString()
   const entry: Lesson = {
-    ...body,
+    ...fields,
     id:         crypto.randomUUID(),
     created_at: now,
     updated_at: now,
   }
-
-  await redis.set(key, [entry, ...all])
-  return NextResponse.json(entry)
+  return NextResponse.json(await addRecord("lessons", userId, entry))
 }

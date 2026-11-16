@@ -22,8 +22,8 @@ if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN
 
 async function main() {
   const { createInvite } = await import("../lib/invites")
-  const code = await createInvite()
-  console.log(`✅  Código de invitación (válido 7 días): ${code}`)
+  const code = await createInvite()   // 20 caracteres; los guiones son solo para leerlo (se ignoran al canjear)
+  console.log(`✅  Código de invitación (válido 7 días): ${code.match(/.{1,5}/g)!.join("-")}`)
 }
 
 main()

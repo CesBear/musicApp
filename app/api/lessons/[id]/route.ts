@@ -1,38 +1,50 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/auth"
-import { redis } from "@/lib/redis"
+import { RecordBusyError, removeRecord, updateRecord } from "@/lib/records"
+import { isRecordId, parseLessonPatch, readJsonObject } from "@/lib/validate"
 import type { Lesson } from "@/lib/storage"
+
+const busy = (e: unknown) => {
+  if (e instanceof RecordBusyError) return NextResponse.json({ error: e.message }, { status: 409 })
+  throw e
+}
 
 export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const session = await auth()
-  if (!session) return NextResponse.json({}, { status: 401 })
+  const userId = (await auth())?.user?.id
+  if (!userId) return NextResponse.json({}, { status: 401 })
 
   const { id } = await params
-  const body   = await req.json()
-  const key    = `lessons:${session.user.id}`
-  const all    = await redis.get<Lesson[]>(key) ?? []
-  const idx    = all.findIndex(l => l.id === id)
+  const body = await readJsonObject(req)
+  if (body instanceof Response) return body
+  const patch = parseLessonPatch(body)
+  if (patch instanceof Response) return patch
+  if (!isRecordId(id)) return NextResponse.json({}, { status: 404 })
 
-  if (idx === -1) return NextResponse.json({}, { status: 404 })
-
-  all[idx] = { ...all[idx], ...body, updated_at: new Date().toISOString() }
-  await redis.set(key, all)
-  return NextResponse.json(all[idx])
+  try {
+    const updated = await updateRecord<Lesson>("lessons", userId, id, patch)
+    if (!updated) return NextResponse.json({}, { status: 404 })
+    return NextResponse.json(updated)
+  } catch (e) {
+    return busy(e)
+  }
 }
 
 export async function DELETE(
   _req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const session = await auth()
-  if (!session) return NextResponse.json({}, { status: 401 })
+  const userId = (await auth())?.user?.id
+  if (!userId) return NextResponse.json({}, { status: 401 })
 
   const { id } = await params
-  const key = `lessons:${session.user.id}`
-  const all = await redis.get<Lesson[]>(key) ?? []
-  await redis.set(key, all.filter(l => l.id !== id))
+  if (!isRecordId(id)) return NextResponse.json({ ok: true })
+  try {
+    await removeRecord("lessons", userId, id)
+  } catch (e) {
+    return busy(e)
+  }
   return NextResponse.json({ ok: true })
 }
