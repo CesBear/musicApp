@@ -97,6 +97,20 @@ describe("estadísticas de práctica (Mi Progreso y la barra lateral usan practi
     expect([...st.minutesByDay.keys()].sort()).toEqual(["2026-11-13", "2026-11-14", "2026-11-15"])
     expect(st.streak).toBe(3)
   })
+  it("la racha sigue viva el día siguiente hasta que termine: no amanece en 0", () => {
+    const data = [s("2026-11-14"), s("2026-11-13"), s("2026-11-12")]
+    // El 15 por la mañana, sin haber practicado aún: 3 días seguidos, en juego
+    const morning = practiceStats(data, "2026-11-15")
+    expect(morning.streak).toBe(3)
+    expect(morning.practicedToday).toBe(false)
+    // Practica el 15: suma el día
+    const after = practiceStats([...data, s("2026-11-15")], "2026-11-15")
+    expect(after.streak).toBe(4)
+    expect(after.practicedToday).toBe(true)
+    // Pasó el 15 entero sin practicar: el 16 ya se perdió
+    expect(practiceStats(data, "2026-11-16").streak).toBe(0)
+    expect(practiceStats([], "2026-11-16").streak).toBe(0)
+  })
   it("un hueco corta la racha; fechas futuras y duraciones inválidas no suman", () => {
     const data = [s("2026-11-15"), s("2026-11-13"), s("2026-11-20", 60), { date: "2026-11-15", duration_min: NaN }]
     const st = practiceStats(data as never, "2026-11-15")

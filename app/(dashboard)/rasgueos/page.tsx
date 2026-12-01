@@ -1,6 +1,8 @@
 "use client"
 
 import { useState, useRef, useEffect, useCallback } from "react"
+import { useSearchParams } from "next/navigation"
+import { parseStrumLink } from "@/lib/deepLinks"
 import { playMetronomeClick, getAudioTime, getVisualLatencyMs, playChord, stopAllGuitarNotes } from "@/lib/audio"
 import { playStroke, progressionOf, chordAt, clickAt } from "@/lib/rhythmAudio"
 import ChordDiagram from "@/components/ChordDiagram"
@@ -68,9 +70,12 @@ const LEVEL_LABEL: Record<1 | 2 | 3, string> = { 1: "Básico", 2: "Medio", 3: "A
 
 export default function RasgeosPage() {
   // "guia" y "teoria" son pestañas de contenido; el resto son categorías de patrones
-  const [catId, setCatId]         = useState<string>("guia")
-  const [pattern, setPattern]     = useState<StrumPattern>(CATEGORIES[0].patterns[0])
-  const [bpm, setBpm]             = useState(70)
+  // Desde Entrenamiento: ?pattern=balada abre ese patrón en su categoría, a su tempo sugerido
+  const linkedId = parseStrumLink(useSearchParams())
+  const linked = ALL_PATTERNS.find(p => p.id === linkedId)
+  const [catId, setCatId]         = useState<string>(linked ? categoryOf(linked.id)?.id ?? "guia" : "guia")
+  const [pattern, setPattern]     = useState<StrumPattern>(linked ?? CATEGORIES[0].patterns[0])
+  const [bpm, setBpm]             = useState(linked?.bpmHint ?? 70)
   const [playing, setPlaying]     = useState(false)
   const [activeSub, setActiveSub] = useState(-1)
   const [activeBar, setActiveBar] = useState(-1)

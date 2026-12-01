@@ -218,7 +218,8 @@ export default function Sidebar() {
 
       <div className="mc-practice-card">
         <div className="mc-practice-head">
-          <span className="mc-mono-mini">RACHA</span>
+          {/* La racha aguanta hasta que termine el día: si hoy falta practicar, lo dice */}
+          <span className="mc-mono-mini">{streak > 0 && stats && !stats.practicedToday ? "RACHA · HOY FALTA" : "RACHA"}</span>
           <span style={{ color: DEGREE_COLORS[0], fontFamily: "var(--font-mono)", fontWeight: 600, fontSize: 12 }}>
             {streak}d
           </span>

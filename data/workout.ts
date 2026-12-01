@@ -7,6 +7,8 @@
 // instrucción concreta, una meta medible y su ejercicio. Los 3 ciclos son
 // niveles progresivos: nada se repite.
 import type { TabExercise, TabStep } from "@/components/TabDiagram"
+import { WORKOUT_TAG_PREFIX } from "@/lib/practice"
+import { scaleHref, chordHref, triadHref, strumHref, progressionHref } from "@/lib/deepLinks"
 
 export type WorkoutCategoryId =
   | "ejercicios" | "escalas" | "acordes" | "oido"
@@ -323,6 +325,7 @@ const EX = {
 
 const CLOSE = (what: string): SessionBlock => ({
   min: 5, title: "Cierre", do: `Anota ${what} en una libreta o en Mi Progreso. La próxima sesión empieza 5 BPM por debajo de tu mejor marca.`,
+  link: { href: "/progreso", label: "Anotarlo en Mi Progreso →" },
 })
 
 // ─── Áreas ────────────────────────────────────────────────────────────────────
@@ -392,7 +395,7 @@ export const WORKOUT_CATEGORIES: WorkoutCategory[] = [
       [{
         title: "Pentatónica menor de La · caja 1", focus: "La escala del rock y el blues, en una posición y de memoria.",
         blocks: [
-          { min: 5, title: "Conoce las notas", do: "Tócala una vez lento diciendo el nombre de cada nota: La, Do, Re, Mi, Sol.", link: { href: "/escalas", label: "Verla en el mástil →" } },
+          { min: 5, title: "Conoce las notas", do: "Tócala una vez lento diciendo el nombre de cada nota: La, Do, Re, Mi, Sol.", link: { href: scaleHref(9, "Pentatónica Menor", 1), label: "Verla en el mástil →" } },
           { min: 20, title: "Caja 1 completa", exercise: EX.pentaCaja1,
             do: "Dedo 1 en el traste 5. Las notas del traste 8 van con el meñique; las del 7, con el anular.",
             goal: "Subir y bajar sin mirar a 70 BPM." },
@@ -423,7 +426,7 @@ export const WORKOUT_CATEGORIES: WorkoutCategory[] = [
         title: "Modos: mismo mapa, otro color", focus: "Dórico y mixolidio: las notas de Do mayor desde otro centro.",
         blocks: [
           { min: 5, title: "Repaso", do: "Do mayor en una octava.", exercise: EX.mayorC },
-          { min: 20, title: "Re dórico", exercise: EX.doricoFrase, link: { href: "/escalas", label: "Ver Dórico en el mástil →" },
+          { min: 20, title: "Re dórico", exercise: EX.doricoFrase, link: { href: scaleHref(2, "Dórica"), label: "Ver Re dórico en el mástil →" },
             do: "Re dórico usa las notas de Do mayor empezando en Re. Su color es el Si natural (6ª mayor): escucha cómo ilumina el acorde menor.",
             goal: "Distinguir de oído la frase dórica de una en Re menor natural (con Sib)." },
           { min: 20, title: "Sol mixolidio", exercise: EX.mixolidioFrase,
@@ -444,14 +447,14 @@ export const WORKOUT_CATEGORIES: WorkoutCategory[] = [
       [{
         title: "Abiertos y cambios", focus: "Cambiar entre acordes abiertos sin cortar el ritmo.",
         blocks: [
-          { min: 5, title: "Revisa cada acorde", do: "Toca Em, Am, G, C y D cuerda por cuerda. Si alguna no suena, acomoda el dedo.", link: { href: "/chord-builder", label: "Ver las formas →" } },
+          { min: 5, title: "Revisa cada acorde", do: "Toca Em, Am, G, C y D cuerda por cuerda. Si alguna no suena, acomoda el dedo.", link: { href: chordHref(4, "minor"), label: "Ver las formas (empieza en Em) →" } },
           { min: 20, title: "Em ↔ Am", exercise: EX.cambioEmAm,
             do: "Los dedos 2 y 3 bajan una cuerda juntos, como un bloque. El dedo 1 entra al final.",
             goal: "Prueba de 1 minuto sin metrónomo: cuenta los cambios. Meta: 40." },
           { min: 20, title: "G – C – D", exercise: EX.cambioGCD,
             do: "En el segundo pulso de cada acorde ya piensa en la forma del siguiente.",
             goal: "30 cambios por minuto." },
-          { min: 10, title: "Con ritmo", do: "Toca G–C–D con el patrón «Balada» de Rasgueos.", link: { href: "/rasgueos", label: "Abrir Rasgueos →" } },
+          { min: 10, title: "Con ritmo", do: "Toca G–C–D con el patrón «Balada» de Rasgueos.", link: { href: strumHref("balada"), label: "Abrir el patrón «Balada» →" } },
           CLOSE("tus cambios por minuto"),
         ],
         check: ["¿Suenan las 6 cuerdas (o las que tocan)?", "¿Contaste tus cambios por minuto?"],
@@ -477,7 +480,7 @@ export const WORKOUT_CATEGORIES: WorkoutCategory[] = [
         title: "Séptimas y el ii–V–I", focus: "Dm7–G7–Cmaj7: la progresión base del jazz y del pop sofisticado.",
         blocks: [
           { min: 5, title: "Calentamiento", do: "Cejilla de F en C–F–G.", exercise: EX.cejillaCFG },
-          { min: 15, title: "Conoce los colores", do: "Toca Dm7, G7 y Cmaj7 por separado. Menor 7 suena suave, dominante 7 suena tenso y maj7 suena soñador.", link: { href: "/chord-builder", label: "Ver séptimas →" } },
+          { min: 15, title: "Conoce los colores", do: "Toca Dm7, G7 y Cmaj7 por separado. Menor 7 suena suave, dominante 7 suena tenso y maj7 suena soñador.", link: { href: chordHref(2, "m7"), label: "Ver Dm7 y las demás séptimas →" } },
           { min: 25, title: "ii – V – I", exercise: EX.iiVI,
             do: "De Dm7 a G7 el dedo 1 se queda casi en el mismo lugar. Busca esos dedos guía.",
             goal: "Cinco ciclos sin parar a 70 BPM." },
@@ -614,7 +617,7 @@ export const WORKOUT_CATEGORIES: WorkoutCategory[] = [
       [{
         title: "Una canción mínima", focus: "Progresión + melodía en forma A-A-B-A.",
         blocks: [
-          { min: 5, title: "Elige", do: "Elige una progresión, por ejemplo I–V–vi–IV en Do.", link: { href: "/progresiones", label: "Abrir Progresiones →" } },
+          { min: 5, title: "Elige", do: "Elige una progresión, por ejemplo I–V–vi–IV en Do.", link: { href: progressionHref(0, "major"), label: "Abrir Progresiones en Do mayor →" } },
           { min: 20, title: "Base", do: "Graba la progresión en bucle durante 2 minutos (o deja Progresiones en modo ∞)." },
           { min: 25, title: "Melodía", do: "Improvisa 8 compases sobre la base. Toca la parte A dos veces, cambia en B y vuelve a A.",
             goal: "Una versión completa A-A-B-A grabada." },
@@ -639,7 +642,7 @@ export const WORKOUT_CATEGORIES: WorkoutCategory[] = [
           { min: 20, title: "La tríada", exercise: EX.triada1358,
             do: "La tríada mayor son los grados 1, 3 y 5 de la escala: Do–Mi–Sol.",
             goal: "Encontrar 1-3-5 de Sol mayor y de Re mayor." },
-          { min: 15, title: "Mayor vs menor", do: "Baja la 3ª un semitono (Mi → Mib) y toca ambas tríadas. Esa nota decide si un acorde es mayor o menor.", link: { href: "/triadas", label: "Ver tríadas en el mástil →" } },
+          { min: 15, title: "Mayor vs menor", do: "Baja la 3ª un semitono (Mi → Mib) y toca ambas tríadas. Esa nota decide si un acorde es mayor o menor.", link: { href: triadHref(0, "major"), label: "Ver la tríada de Do en el mástil →" } },
         ],
         check: ["¿Puedo construir una escala mayor desde cualquier nota?", "¿Sé qué nota cambia entre mayor y menor?"],
       }],
@@ -647,7 +650,7 @@ export const WORKOUT_CATEGORIES: WorkoutCategory[] = [
         title: "Armonía diatónica", focus: "Los 7 acordes de una tonalidad: I ii iii IV V vi vii°.",
         blocks: [
           { min: 5, title: "La fórmula", do: "En mayor, los acordes son: mayor, menor, menor, mayor, mayor, menor, disminuido." },
-          { min: 20, title: "Tócalos", do: "En Progresiones elige Do mayor y toca los 7 acordes en orden, diciendo su número romano.", link: { href: "/progresiones", label: "Abrir Progresiones →" } },
+          { min: 20, title: "Tócalos", do: "En Progresiones elige Do mayor y toca los 7 acordes en orden, diciendo su número romano.", link: { href: progressionHref(0, "major"), label: "Abrir Progresiones en Do mayor →" } },
           { min: 20, title: "I – IV – V", exercise: EX.arpegiosIIVV,
             do: "Arpegia los tres acordes principales: son los que sostienen casi todo el rock, el blues y el pop.",
             goal: "Los tres arpegios sin mirar a 70 BPM." },
@@ -737,7 +740,7 @@ export const WORKOUT_CATEGORIES: WorkoutCategory[] = [
           title: "Jam en Do mayor", focus: "Improvisar en mayor sobre una progresión real.",
           blocks: [
             { min: 10, title: "Lick", exercise: EX.jamMayor, do: "Aprende el lick en la pentatónica mayor de Do." },
-            { min: 30, title: "Improvisa", link: { href: "/progresiones", label: "Abrir Progresiones →" },
+            { min: 30, title: "Improvisa", link: { href: progressionHref(0, "major"), label: "Abrir Progresiones en Do mayor →" },
               do: "Deja Progresiones con I–V–vi–IV de Do en modo ∞ e improvisa encima. Busca terminar tus frases en la nota del acorde que suena." },
             { min: 15, title: "Con una emoción", do: "Graba 3 minutos tocando con euforia." },
             { min: 5, title: "Escucha", do: "Anota un momento bueno y uno a mejorar." },
@@ -782,7 +785,7 @@ export const WORKOUT_CATEGORIES: WorkoutCategory[] = [
 
 // ─── Plan de 30 horas ─────────────────────────────────────────────────────────
 
-export const TAG_PREFIX = "Vai30h:"
+export const TAG_PREFIX = WORKOUT_TAG_PREFIX
 
 export interface PlannedSession {
   hour:      number               // 1–30

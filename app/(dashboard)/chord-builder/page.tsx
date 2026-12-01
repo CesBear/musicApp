@@ -1,10 +1,12 @@
 "use client"
 
-import { Fragment, useState, useEffect, useCallback } from "react"
+import { Fragment, useState, useEffect, useMemo, useRef } from "react"
+import { useSearchParams } from "next/navigation"
 import ChordDiagram from "@/components/ChordDiagram"
 import { CHORD_VOICINGS, CHORD_TYPES, ROOT_NOTES, ChordType, computeTriads, rootToIdx, voicingPositionLabel } from "@/data/chords"
 import { GUITAR_TUNING, GUITAR_TUNING_MIDI, DEGREE_COLORS, bestRootName, degreeSemitones, spellNote } from "@/data/scales"
 import { playChord, playGuitarString } from "@/lib/audio"
+import { parseChordLink } from "@/lib/deepLinks"
 import { alpha } from "@/lib/color"
 
 const ACCENT = DEGREE_COLORS[0]
@@ -17,16 +19,21 @@ const TYPES_WITH_TRIADS: ChordType[] = ["major", "minor"]
 const GROUPS = ["tríadas", "añadidas", "séptimas", "extendidos"] as const
 
 export default function ChordBuilderPage() {
-  const [root, setRoot] = useState("A")
-  const [type, setType] = useState<ChordType>("major")
+  // Desde Entrenamiento: ?root=2&type=m7 abre Dm7
+  const link = parseChordLink(useSearchParams())
+  const [root, setRoot] = useState(link.rootIdx === undefined ? "A" : ROOT_NOTES[link.rootIdx])
+  const [type, setType] = useState<ChordType>(link.type ?? "major")
   const [posIdx, setPosIdx] = useState(0)
+  // Otro acorde empieza en su primer voicing
+  const pickRoot = (n: string)    => { setRoot(n); setPosIdx(0) }
+  const pickType = (t: ChordType) => { setType(t); setPosIdx(0) }
 
-  const mainVoicings  = CHORD_VOICINGS[root]?.[type] ?? []
-  const extraVoicings = TYPES_WITH_TRIADS.includes(type) ? computeTriads(rootToIdx(root), type as "major" | "minor") : []
-  const voicings      = [...mainVoicings, ...extraVoicings]
-  const voicing       = voicings[posIdx] ?? voicings[0]
-
-  useEffect(() => { setPosIdx(0) }, [root, type])
+  const { mainVoicings, voicings } = useMemo(() => {
+    const main   = CHORD_VOICINGS[root]?.[type] ?? []
+    const triads = TYPES_WITH_TRIADS.includes(type) ? computeTriads(rootToIdx(root), type as "major" | "minor") : []
+    return { mainVoicings: main, voicings: [...main, ...triads] }
+  }, [root, type])
+  const voicing = voicings[posIdx] ?? voicings[0]
 
   const typeInfo    = CHORD_TYPES.find(t => t.type === type)!
   const chordSymbol = typeInfo.symbol
@@ -50,23 +57,29 @@ export default function ChordBuilderPage() {
     playGuitarString(GUITAR_TUNING_MIDI[stringIdx] + fret)
   }
 
-  const goTo = useCallback((i: number, vs = voicings) => {
+  const goTo = (i: number) => {
+    if (!voicings[i]) return
     setPosIdx(i)
-    playChord(vs[i].frets)
-  }, [voicings])
-  const prev = useCallback(() => goTo((posIdx - 1 + voicings.length) % voicings.length), [goTo, posIdx, voicings.length])
-  const next = useCallback(() => goTo((posIdx + 1) % voicings.length), [goTo, posIdx, voicings.length])
+    playChord(voicings[i].frets)
+  }
+  const step = (d: number) => { if (voicings.length) goTo((posIdx + d + voicings.length) % voicings.length) }
+  const prev = () => step(-1)
+  const next = () => step(1)
 
-  // ← → navegan voicings
+  // ← → navegan voicings. Con ⌘/Ctrl/Alt la flecha es del navegador (⌘← y Alt+← = atrás): no se toca.
+  const stepRef = useRef(step)
+  useEffect(() => { stepRef.current = step })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement) return
-      if (e.key === "ArrowLeft")  { e.preventDefault(); prev() }
-      if (e.key === "ArrowRight") { e.preventDefault(); next() }
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+      const t = e.target as HTMLElement | null
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t?.isContentEditable) return
+      if (e.key === "ArrowLeft")  { e.preventDefault(); stepRef.current(-1) }
+      if (e.key === "ArrowRight") { e.preventDefault(); stepRef.current(1) }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [prev, next])
+  }, [])
 
   const mainLabel = voicing?.shape ? `FORMA ${voicing.shape}` : voicing?.label ? voicing.label.split(" · ")[0] : "TRÍADA"
   // ABIERTA solo si suena alguna cuerda al aire (F 133211 es TRASTE 1; A x02220, ABIERTA)
@@ -118,7 +131,7 @@ export default function ChordBuilderPage() {
           <span className="mc-mono-mini" style={{ width: 38, flexShrink: 0 }}>RAÍZ</span>
           <div className="mc-note-row">
             {ROOT_NOTES.map(n => (
-              <button key={n} onClick={() => setRoot(n)} className={`mc-note-pill ${root === n ? "active" : ""}`}>{n}</button>
+              <button key={n} onClick={() => pickRoot(n)} className={`mc-note-pill ${root === n ? "active" : ""}`}>{n}</button>
             ))}
           </div>
         </div>
@@ -131,7 +144,7 @@ export default function ChordBuilderPage() {
                 {CHORD_TYPES.filter(ct => ct.group === group).map(ct => {
                   const active = type === ct.type
                   return (
-                    <button key={ct.type} onClick={() => setType(ct.type)} title={ct.description} style={{
+                    <button key={ct.type} onClick={() => pickType(ct.type)} title={ct.description} style={{
                       display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 1,
                       padding: "6px 12px", borderRadius: 9, cursor: "pointer", textAlign: "left",
                       border: `1px solid ${active ? alpha(ACCENT, 0.5) : "rgba(255,255,255,0.132)"}`,
@@ -245,9 +258,9 @@ export default function ChordBuilderPage() {
           <div className="mc-info-card mc-info-card-quiet" style={{ padding: "14px 18px" }}>
             <p className="mc-info-label" style={{ marginBottom: 8 }}>Tips de práctica</p>
             <ul className="mc-tips">
-              <li>Asegurate que cada cuerda suene limpia, una por una.</li>
-              <li>Practicá el cambio al siguiente acorde de la progresión I–IV–V.</li>
-              <li>Si hay cejilla, presioná cerca del traste — menos esfuerzo.</li>
+              <li>Toca las cuerdas una por una: todas las que van en el acorde deben sonar limpias.</li>
+              <li>Practica el cambio hacia otro acorde y de vuelta, lento y sin mirar la mano.</li>
+              <li>Si hay cejilla, presiona pegado al traste: hace falta menos fuerza.</li>
             </ul>
           </div>
 

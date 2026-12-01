@@ -1,7 +1,9 @@
 "use client"
 
 import { useState } from "react"
+import { useSearchParams } from "next/navigation"
 import Fretboard from "@/components/Fretboard"
+import { parseScaleLink } from "@/lib/deepLinks"
 import {
   ROOT_NAMES, SCALE_TYPES, SCALE_INFO, DEGREE_COLORS,
   degreeColor, intervalLabel, spellScaleOn, getScalePositions, positionSystem, positionsByFret,
@@ -16,9 +18,12 @@ const POSITION_SYSTEM = {
 } as const
 
 export default function EscalasPage() {
-  const [rootIdx,      setRootIdx]      = useState(9)
-  const [scaleTypeIdx, setScaleTypeIdx] = useState(4)
-  const [positionIdx,  setPositionIdx]  = useState<number | null>(null)
+  // Desde Entrenamiento: ?root=9&scale=pentatonica-menor&pos=1 abre esa escala en esa posición.
+  // La ruta se renderiza por petición, así que el servidor ya conoce los parámetros (sin salto al hidratar).
+  const link = parseScaleLink(useSearchParams())
+  const [rootIdx,      setRootIdx]      = useState(link.rootIdx ?? 9)
+  const [scaleTypeIdx, setScaleTypeIdx] = useState(link.scaleTypeIdx ?? 4)
+  const [positionIdx,  setPositionIdx]  = useState<number | null>(link.positionIdx ?? null)
   const [displayMode,  setDisplayMode]  = useState<"notes" | "intervals">("notes")
   const [focusMode,    setFocusMode]    = useState(false)
 

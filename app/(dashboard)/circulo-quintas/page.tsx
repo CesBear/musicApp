@@ -8,6 +8,7 @@ const CircleOfFifths = dynamic(() => import("@/components/CircleOfFifths"), { ss
 import { CIRCLE_NOTES, CIRCLE_FUNC_COLOR, keyScaleNotes } from "@/data/circle"
 import { DEGREE_COLORS, SCALE_TYPES, degreeColor } from "@/data/scales"
 import { mainCadence } from "@/lib/harmony"
+import { progressionHref } from "@/lib/deepLinks"
 
 export default function CirculoQuintasPage() {
   const [selected, setSelected] = useState<CircleSelection | null>({
@@ -111,7 +112,7 @@ export default function CirculoQuintasPage() {
               </div>
 
               <Link
-                href={`/progresiones?root=${selected.rootIdx}&mode=${selected.kind}`}
+                href={progressionHref(selected.rootIdx, selected.kind)}
                 style={{
                   display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
                   padding: "10px 16px", borderRadius: 8, textDecoration: "none",

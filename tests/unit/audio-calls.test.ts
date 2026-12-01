@@ -70,6 +70,9 @@ const H = vi.hoisted(() => {
 vi.mock("react", () => ({ ...H.react, default: H.react }))
 vi.mock("react/jsx-runtime", () => H.jsxRuntime)
 vi.mock("react/jsx-dev-runtime", () => H.jsxRuntime)
+// La página de Rasgueos lee su enlace (?pattern=…) con useSearchParams, que necesita el router de Next
+// y el React real: aquí se abre sin enlace.
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }))
 vi.mock("@/lib/audio", async orig => ({ ...(await orig<object>()), ...H.audio }))
 vi.mock("@/lib/band", async orig => ({ ...(await orig<object>()), ...H.band }))
 

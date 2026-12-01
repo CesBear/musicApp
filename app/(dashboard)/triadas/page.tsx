@@ -1,17 +1,17 @@
 "use client"
 
 import { useState, useMemo, type CSSProperties } from "react"
-
-// Foco de teclado (Tab), no el que deja un click: solo entonces se dibuja el marco de foco
-const keyboardFocus = (el: Element) => { try { return el.matches(":focus-visible") } catch { return true } }
+import { useSearchParams } from "next/navigation"
 import FretboardNeck from "@/components/FretboardNeck"
-import { ROOT_NAMES, DEGREE_COLORS } from "@/data/scales"
+import { parseTriadLink } from "@/lib/deepLinks"
+import { ROOT_NAMES, DEGREE_COLORS, STRING_LABELS } from "@/data/scales"
 import {
   TRIAD_QUALITIES as QUALITIES, TRIAD_STRING_SETS, TRIAD_INVERSION_COLORS, findTriadShapes, spellTriad,
   type TriadQuality as Quality, type TriadShape,
 } from "@/data/chords"
 
-const STRING_LABELS = ["E", "A", "D", "G", "B", "e"]
+// Foco de teclado (Tab), no el que deja un click: solo entonces se dibuja el marco de foco
+const keyboardFocus = (el: Element) => { try { return el.matches(":focus-visible") } catch { return true } }
 
 // De aguda a grave, como se leen en la guitarra
 const STRING_SETS = [...TRIAD_STRING_SETS].map(ss => ({
@@ -216,9 +216,11 @@ function TriadTab({ shapes, strings, names, degrees, focusId, onFocus }: {
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 export default function TriadasPage() {
-  const [rootIdx,    setRootIdx]    = useState(9)         // A
-  const [quality,    setQuality]    = useState<Quality>("major")
-  const [setIdx,     setSetIdx]     = useState(0)
+  // Desde Entrenamiento: ?root=0&quality=major abre la tríada de Do mayor
+  const link = parseTriadLink(useSearchParams())
+  const [rootIdx,    setRootIdx]    = useState(link.rootIdx ?? 9)   // A
+  const [quality,    setQuality]    = useState<Quality>(link.quality ?? "major")
+  const [setIdx,     setSetIdx]     = useState(link.setIdx ?? 0)
   const [focusId,    setFocusId]    = useState<string | null>(null)   // forma bajo el cursor (tabla ↔ mástil)
 
   const qDef      = QUALITIES.find(q => q.value === quality)!

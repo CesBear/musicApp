@@ -5,11 +5,13 @@ import { type PracticeSession, getPracticeSessions, addPracticeSession, deletePr
 import { localDayKey, isDayKey, lastDays, practiceStats, sessionDayKey } from "@/lib/dates"
 import { DEGREE_COLORS } from "@/data/scales"
 import { alpha } from "@/lib/color"
+import { practiceLabel, isWorkoutSession } from "@/lib/practice"
 
 const MOOD_LABELS = ["", "Frustrado", "Regular", "Bien", "Muy bien", "Excelente"]
 const MOOD_COLORS = ["", "#ef4444", "#f59e0b", "#60a5fa", "#34d399", DEGREE_COLORS[0]]
 
 const BAD = "oklch(0.74 0.17 25)"
+const PAGE = 20   // sesiones del historial que se muestran de entrada y con cada «Ver más»
 const noopSubscribe = () => () => {}
 // El servidor no sabe qué día es para el alumno (su zona horaria): null hasta hidratar,
 // así el HTML del servidor y la hidratación coinciden.
@@ -29,6 +31,9 @@ export default function ProgresoPage() {
   const [saving,   setSaving]   = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [error,    setError]    = useState<string | null>(null)
+  const [shown,    setShown]    = useState(PAGE)
+  // Borrar pide un segundo clic: la × está pegada al historial y no hay «deshacer»
+  const [confirmId, setConfirmId] = useState<string | null>(null)
   const today = useSyncExternalStore(noopSubscribe, localDayKey, serverToday)
 
   const [form, setForm] = useState(emptyForm)
@@ -70,7 +75,7 @@ export default function ProgresoPage() {
   }
 
   const del = async (id: string) => {
-    setError(null)
+    setError(null); setConfirmId(null)
     try {
       await deletePracticeSession(id)
       setSessions(prev => prev.filter(s => s.id !== id))
@@ -118,7 +123,8 @@ export default function ProgresoPage() {
         {/* Stats 2×2 */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 12, flex: 1 }}>
           {[
-            { label: "Racha actual",   value: `${streak}d`,  sub: streak === 1 ? "1 día consecutivo" : `${streak} días consecutivos` },
+            { label: "Racha actual",   value: `${streak}d`,  sub: streak > 0 && stats && !stats.practicedToday ? "practica hoy para no perderla"
+              : streak === 1 ? "1 día consecutivo" : `${streak} días consecutivos` },
             { label: "Esta semana",    value: weekMins >= 60 ? `${Math.floor(weekMins/60)}h ${weekMins%60}m` : `${weekMins}m`, sub: `${weekCount} sesiones` },
             { label: "Total",          value: totalH > 0 ? `${totalH}h ${totalM}m` : `${totalM}m`, sub: `${sessions.length} sesiones` },
             { label: "Promedio/sesión",value: avgMins >= 60 ? `${Math.floor(avgMins/60)}h ${avgMins%60}m` : `${avgMins}m`, sub: `${totalDays} días practicados` },
@@ -232,15 +238,18 @@ export default function ProgresoPage() {
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {sessions.slice(0, 20).map(s => (
+            {sessions.slice(0, shown).map(s => {
+              const { title, detail } = practiceLabel(s)
+              return (
               <div key={s.id} className="mc-info-card" style={{ flexDirection: "row", alignItems: "center", gap: 16, padding: "12px 16px" }}>
                 <div style={{ minWidth: 90 }}>
                   <p style={{ fontSize: 11, color: "rgba(255,255,255,0.56)", fontFamily: "var(--font-mono)" }}>{sessionDayKey(s)}</p>
                   <p style={{ fontSize: 13, fontWeight: 600, color: DEGREE_COLORS[0], fontFamily: "var(--font-mono)" }}>{s.duration_min}min</p>
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  {s.what && <p style={{ fontSize: 13, color: "rgba(255,255,255,0.86)", fontWeight: 500, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.what}</p>}
-                  {s.notes && <p style={{ fontSize: 11.5, color: "rgba(255,255,255,0.6)", margin: "2px 0 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.notes}</p>}
+                  {title && <p style={{ fontSize: 13, color: "rgba(255,255,255,0.86)", fontWeight: 500, margin: 0, overflowWrap: "anywhere" }}>{title}</p>}
+                  {/* Las notas se leen completas: es donde queda qué salió bien y qué mejorar */}
+                  {detail && <p style={{ fontSize: 12, color: "rgba(255,255,255,0.66)", margin: "3px 0 0", lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{detail}</p>}
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
                   {s.bpm && <span className="mc-mono-tag">{s.bpm} BPM</span>}
@@ -251,11 +260,27 @@ export default function ProgresoPage() {
                       {s.mood}
                     </span>
                   )}
-                  <button onClick={() => del(s.id)} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.343)",
-                    cursor: "pointer", fontSize: 14, padding: "4px 6px" }} title="Eliminar">×</button>
+                  {confirmId === s.id ? (
+                    <>
+                      <button onClick={() => del(s.id)} className="mc-btn-ghost" style={{ color: BAD, padding: "4px 10px", fontSize: 12 }}
+                        title={isWorkoutSession(s) ? "También desmarca esta hora en Entrenamiento" : undefined}>
+                        {isWorkoutSession(s) ? "Borrar y desmarcar la hora" : "Borrar"}
+                      </button>
+                      <button onClick={() => setConfirmId(null)} className="mc-btn-ghost" style={{ padding: "4px 10px", fontSize: 12 }}>Cancelar</button>
+                    </>
+                  ) : (
+                    <button onClick={() => setConfirmId(s.id)} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.5)",
+                      cursor: "pointer", fontSize: 14, padding: "4px 6px" }} title="Eliminar" aria-label={`Eliminar la sesión del ${sessionDayKey(s)}`}>×</button>
+                  )}
                 </div>
               </div>
-            ))}
+              )
+            })}
+            {sessions.length > shown && (
+              <button className="mc-btn-ghost" style={{ alignSelf: "center", marginTop: 4 }} onClick={() => setShown(n => n + PAGE)}>
+                Ver {Math.min(PAGE, sessions.length - shown)} más · {sessions.length - shown} anteriores
+              </button>
+            )}
           </div>
         )}
       </div>

@@ -1,6 +1,8 @@
 "use client"
 
 import { useState, useRef, useEffect, useMemo, useCallback } from "react"
+import { useSearchParams } from "next/navigation"
+import { parseProgressionLink } from "@/lib/deepLinks"
 import { NOTE_NAMES, NOTE_NAMES_FLAT, DEGREE_COLORS } from "@/data/scales"
 import { ALL_PATTERNS } from "@/data/rhythms"
 import { playChord, scheduleChord, getAudioTime, getVisualLatencyMs, stopAllGuitarNotes } from "@/lib/audio"
@@ -48,8 +50,10 @@ type ScaleView = "pent" | "key" | "chord"
 // ─── Página ───────────────────────────────────────────────────────────────────
 
 export default function ProgresionesPage() {
-  const [rootIdx, setRootIdx]       = useState(0)
-  const [mode, setMode]             = useState<Mode>("major")
+  // Desde el Círculo de Quintas o Entrenamiento: ?root=7&mode=major
+  const link = parseProgressionLink(useSearchParams())
+  const [rootIdx, setRootIdx]       = useState(link.rootIdx ?? 0)
+  const [mode, setMode]             = useState<Mode>(link.mode ?? "major")
   const [sevenths, setSevenths]     = useState(false)
   const [progression, setProgression] = useState<string[]>([])
   const [bpm, setBpm]               = useState(80)
@@ -74,15 +78,6 @@ export default function ProgresionesPage() {
   // Los ejemplos «con 7ª» se muestran con 7ª aunque el selector esté en tríadas (al elegirlos se activa)
   const byId7 = useMemo(() => Object.fromEntries(palette(rootIdx, mode, true).map(c => [c.id, c])), [rootIdx, mode])
   const diatonic = chords.filter(c => c.group === "diatonic")
-
-  // Desde el Círculo de Quintas: ?root=7&mode=major
-  useEffect(() => {
-    const p = new URLSearchParams(window.location.search)
-    const r = p.get("root"); const m = p.get("mode")
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- parámetros de la URL, solo existen en el navegador
-    if (r !== null && !isNaN(parseInt(r))) setRootIdx(parseInt(r))
-    if (m === "major" || m === "minor") setMode(m)
-  }, [])
 
   // ─── Reproducción (scheduler con lookahead, como Rasgueos) ──────────────────
   const playingRef   = useRef(false)

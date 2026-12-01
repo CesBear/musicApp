@@ -423,6 +423,11 @@ export default function EntrenamientoPage() {
             {current.session.title}
           </h2>
           <p style={{ margin: 0, fontSize: 15, color: "var(--text-2)", lineHeight: 1.5 }}>{current.session.focus}</p>
+          {/* Para qué sirve esta área: el motivo detrás de la hora, no solo qué tocar */}
+          <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--text-3)", lineHeight: 1.55, maxWidth: 720 }}>
+            <span style={{ color, fontFamily: "var(--font-mono)", fontSize: 11, letterSpacing: "0.06em", textTransform: "uppercase" }}>{current.cat.tagline}</span>
+            {" · "}{current.cat.why}
+          </p>
 
           {/* Controles */}
           <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 18 }}>

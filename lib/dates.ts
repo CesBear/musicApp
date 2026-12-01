@@ -61,8 +61,14 @@ export type PracticeLike = Dated & { duration_min: number }
 
 export type PracticeStats = {
   minutesByDay: Map<string, number>
-  /** Días seguidos con práctica que terminan hoy. */
+  /**
+   * Días seguidos con práctica hasta hoy; si hoy todavía no hay práctica, hasta ayer: la racha
+   * sigue viva todo el día y solo se pierde al pasar un día entero sin practicar. (Antes
+   * amanecía en 0 aunque llevaras 20 días seguidos, hasta registrar la sesión del día.)
+   */
   streak:        number
+  /** ¿Ya hay práctica registrada hoy? Si no, la racha está «en juego». */
+  practicedToday: boolean
   /** "Esta semana": los últimos 7 días, hoy incluido. */
   weekMinutes:   number
   weekSessions:  number
@@ -88,8 +94,9 @@ export function practiceStats(sessions: readonly PracticeLike[], today: string =
     if (day >= weekStart && day <= today) { weekMinutes += mins; weekSessions++ }
   }
 
+  const practicedToday = minutesByDay.has(today)
   let streak = 0
-  for (let day = today; minutesByDay.has(day); day = addDays(day, -1)) streak++
+  for (let day = practicedToday ? today : addDays(today, -1); minutesByDay.has(day); day = addDays(day, -1)) streak++
 
-  return { minutesByDay, streak, weekMinutes, weekSessions, totalMinutes, practicedDays: minutesByDay.size }
+  return { minutesByDay, streak, practicedToday, weekMinutes, weekSessions, totalMinutes, practicedDays: minutesByDay.size }
 }
