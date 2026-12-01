@@ -1,16 +1,5 @@
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-export type LessonMaterial = {
-  id:         string
-  lesson_id:  string
-  kind:       "pdf" | "audio" | "tab" | "video"
-  label:      string
-  url:        string | null
-  size:       string | null
-  duration:   string | null
-  created_at: string
-}
-
 export type Lesson = {
   id:         string
   week:       string
@@ -23,7 +12,6 @@ export type Lesson = {
   notes:      string | null
   created_at: string
   updated_at: string
-  materials?: LessonMaterial[]
 }
 
 export type PracticeSession = {
@@ -101,7 +89,7 @@ export async function getLessons(): Promise<Lesson[]> {
 }
 
 export async function addLesson(
-  data: Omit<Lesson, "id" | "created_at" | "updated_at" | "materials">,
+  data: Omit<Lesson, "id" | "created_at" | "updated_at">,
 ): Promise<Lesson> {
   const res = await fetch("/api/lessons", {
     method:  "POST",
@@ -114,7 +102,7 @@ export async function addLesson(
 
 export async function updateLesson(
   id: string,
-  data: Partial<Omit<Lesson, "id" | "created_at" | "materials">>,
+  data: Partial<Omit<Lesson, "id" | "created_at">>,
 ): Promise<Lesson> {
   const res = await fetch(`/api/lessons/${encodeURIComponent(id)}`, {
     method:  "PATCH",
@@ -128,8 +116,4 @@ export async function updateLesson(
 export async function deleteLesson(id: string): Promise<void> {
   const res = await fetch(`/api/lessons/${encodeURIComponent(id)}`, { method: "DELETE" })
   await ensureOk(res, "borrar la lección")
-}
-
-export function getLessonMaterials(_lessonId: string): LessonMaterial[] {
-  return []
 }

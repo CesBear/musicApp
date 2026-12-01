@@ -1,12 +1,11 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef } from "react"
-import { type Lesson, type LessonMaterial, getLessons, addLesson, updateLesson, deleteLesson, getLessonMaterials } from "@/lib/storage"
+import { type Lesson, getLessons, addLesson, updateLesson, deleteLesson } from "@/lib/storage"
 import { DEGREE_COLORS } from "@/data/scales"
 import { alpha } from "@/lib/color"
 
 type Tab = "temas" | "lecciones" | "nueva"
-const KIND_ICON: Record<string, string> = { pdf: "PDF", audio: "♪", tab: "TAB", video: "▷" }
 
 // ─── Data ──────────────────────────────────────────────────────────────────
 
@@ -246,7 +245,6 @@ const AREA_MAP = Object.fromEntries(TEMAS.map(t => [t.id, t]))
 export default function MaterialPage() {
   const [lessons,    setLessons]    = useState<Lesson[]>([])
   const [selected,   setSelected]   = useState<Lesson | null>(null)
-  const [materials,  setMaterials]  = useState<LessonMaterial[]>([])
   const [tab,        setTab]        = useState<Tab>("temas")
   const [loading,    setLoading]    = useState(true)
   const [saving,     setSaving]     = useState(false)
@@ -268,26 +266,19 @@ export default function MaterialPage() {
     focus: "", homework: "0", notes: "", status: "current" as Lesson["status"],
   })
 
-  const load = async () => {
-    setLoading(true)
-    try {
-      const data = await getLessons()
-      setLessons(data)
-      setError(null)
-      if (data.length > 0 && !selected) setSelected(data[0])
-    } catch (e) {
-      setError(why(e))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => { load() }, [])
-
   useEffect(() => {
-    if (!selected) return
-    setMaterials(getLessonMaterials(selected.id))
-  }, [selected])
+    let alive = true
+    getLessons()
+      .then(data => {
+        if (!alive) return
+        setLessons(data)
+        setError(null)
+        setSelected(prev => prev ?? data[0] ?? null)
+      })
+      .catch(e => { if (alive) setError(e instanceof Error ? e.message : "Error de conexión") })
+      .finally(() => { if (alive) setLoading(false) })
+    return () => { alive = false }
+  }, [])
 
   // Cerrar pasa siempre por dialog.close(): su evento "close" (también lo dispara Escape) limpia el estado
   const closeModal = useCallback(() => {
@@ -642,29 +633,6 @@ export default function MaterialPage() {
                     {selected.homework > 0 && <span className="mc-mono-tag mc-mono-tag-warn">{selected.homework} deberes</span>}
                   </div>
                 </div>
-                {materials.length > 0 && (
-                  <div>
-                    <p className="mc-info-label">Materiales</p>
-                    <div className="mc-materials-grid">
-                      {materials.map(m => (
-                        <div key={m.id} className="mc-material-row">
-                          <div className={`mc-material-icon mc-material-${m.kind}`}>{KIND_ICON[m.kind]}</div>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <p style={{ fontSize: 13, color: "#fff", fontWeight: 500, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.label}</p>
-                            <p style={{ fontSize: 11, color: "rgba(255,255,255,0.56)", fontFamily: "var(--font-mono)", margin: "3px 0 0" }}>
-                              {[m.size, m.duration].filter(Boolean).join(" · ")}
-                            </p>
-                          </div>
-                          {m.url && (
-                            <a href={m.url} target="_blank" rel="noopener noreferrer" className="mc-material-action">
-                              {m.kind === "audio" || m.kind === "video" ? "▷" : "↓"}
-                            </a>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
                 {selected.notes && (
                   <div>
                     <p className="mc-info-label">Notas del maestro</p>

@@ -1,6 +1,6 @@
 // Validación de los cuerpos que llegan a /api/*. Nada del cliente se guarda tal cual: cada ruta
 // lista los campos que acepta (con tipo, largo máximo y rango) y el resto se descarta. id,
-// created_at, updated_at y materials los pone siempre el servidor.
+// created_at y updated_at los pone siempre el servidor.
 import { NextResponse } from "next/server"
 import type { Lesson, PracticeSession } from "@/lib/storage"
 
@@ -78,7 +78,7 @@ export const parsePracticeSession = (b: Record<string, unknown>) => parse<Practi
 
 // ─── Lecciones ───────────────────────────────────────────────────────────────
 
-export type LessonInput = Omit<Lesson, "id" | "created_at" | "updated_at" | "materials">
+export type LessonInput = Omit<Lesson, "id" | "created_at" | "updated_at">
 
 const LESSON_STATUS = ["current", "done", "pending"] as const
 

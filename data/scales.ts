@@ -27,8 +27,6 @@ export const DEGREE_COLORS = [
   "oklch(0.80 0.13 195)",  // vii teal
 ]
 
-export const DEGREE_LABELS = ["I", "II", "III", "IV", "V", "VI", "VII"]
-
 export type ScaleGroup = "major" | "minor" | "pentatonic" | "blues" | "mode" | "exotic"
 // `degrees` spells the formula, one degree per interval ("#4" in Lidia, "b5" in Blues Menor).
 // It drives every label and color, so it must name exactly the semitones in `intervals`.
@@ -74,26 +72,8 @@ export const SCALE_INFO: Record<string, ScaleInfo> = {
   "Tonos Enteros":        { mood: "Floating · Simétrica", description: "Seis notas separadas por tonos. Simétrica: solo existen dos escalas distintas.",        improv: "Acordes 7#5 (aumentados). Debussy, Allan Holdsworth." },
 }
 
-export const MAJOR_TRIADS = [
-  { quality: "maj", symbol: "" },  { quality: "min", symbol: "m" },
-  { quality: "min", symbol: "m" }, { quality: "maj", symbol: "" },
-  { quality: "maj", symbol: "" },  { quality: "min", symbol: "m" },
-  { quality: "dim", symbol: "°" },
-] as const
-
-export const MINOR_TRIADS = [
-  { quality: "min", symbol: "m" },  { quality: "dim", symbol: "°" },
-  { quality: "maj", symbol: "" },   { quality: "min", symbol: "m" },
-  { quality: "min", symbol: "m" },  { quality: "maj", symbol: "" },
-  { quality: "maj", symbol: "" },
-] as const
-
 export function getScaleNotes(rootIdx: number, intervals: number[]): Set<number> {
   return new Set(intervals.map(i => (rootIdx + i) % 12))
-}
-
-export function getNoteName(semitone: number, preferFlat = false): string {
-  return preferFlat ? NOTE_NAMES_FLAT[semitone % 12] : NOTE_NAMES[semitone % 12]
 }
 
 // "b3" → 3, "#4" → 4, "9" → 9

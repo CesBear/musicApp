@@ -7,7 +7,7 @@ class TooManyAttempts extends CredentialsSignin {
   code = "rate_limited"
 }
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+export const { handlers, auth } = NextAuth({
   trustHost: true,
   providers: [
     Credentials({

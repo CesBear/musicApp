@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // alphaTab ya compilado y minificado (copia de @coderline/alphatab): no es código de la app
+    "public/**",
   ]),
 ]);
 
