@@ -5,7 +5,7 @@ import { playTone, playGuitarString } from "@/lib/audio"
 import { getPracticeSessions, addPracticeSession, deletePracticeSession, type PracticeSession } from "@/lib/storage"
 import { localDayKey } from "@/lib/dates"
 import Metronome from "@/components/Metronome"
-import TabDiagram, { type TabExercise } from "@/components/TabDiagram"
+import TabPractice from "@/components/TabPractice"
 import {
   WORKOUT_PLAN, TOTAL_WORKOUT_HOURS, LEVELS, TAG_PREFIX, REST_NOTE, WORKOUT_PRINCIPLES, WORKOUT_QUOTES,
   blockMinutes, type PlannedSession, type SessionBlock,
@@ -164,25 +164,6 @@ function EarTrainer({ pool }: { pool: number[] }) {
   )
 }
 
-// ─── Ejercicio con su propio tempo ───────────────────────────────────────────
-
-function Exercise({ exercise }: { exercise: TabExercise }) {
-  const [bpm, setBpm] = useState(exercise.bpmHint ?? 70)
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <TabDiagram exercise={exercise} bpm={bpm} />
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <span className="mc-eyebrow">Tempo</span>
-        <button className="mm-step-btn" aria-label="Bajar 5 BPM" onClick={() => setBpm(b => Math.max(30, b - 5))}>−5</button>
-        <input type="range" min={30} max={180} value={bpm} onChange={e => setBpm(+e.target.value)} className="mc-slider" style={{ maxWidth: 200 }}
-          aria-label={`Tempo de «${exercise.title}»`} aria-valuetext={`${bpm} BPM`} />
-        <button className="mm-step-btn" aria-label="Subir 5 BPM" onClick={() => setBpm(b => Math.min(180, b + 5))}>+5</button>
-        <span style={{ fontFamily: "var(--font-mono)", fontSize: 13, color: "var(--text-1)", minWidth: 64 }}>{bpm} BPM</span>
-      </div>
-    </div>
-  )
-}
-
 function BlockBody({ block }: { block: SessionBlock }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -193,7 +174,7 @@ function BlockBody({ block }: { block: SessionBlock }) {
           <span>{block.goal}</span>
         </div>
       )}
-      {block.exercise && <Exercise key={block.exercise.id} exercise={block.exercise} />}
+      {block.exercise && <TabPractice key={block.exercise.id} exercise={block.exercise} />}
       {block.earPool && <EarTrainer key={block.earPool.join(",")} pool={block.earPool} />}
       {/* En otra pestaña: el temporizador y su campana siguen corriendo mientras miras la referencia */}
       {block.link && (
