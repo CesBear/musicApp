@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useSyncExternalStore } from "react"
 import { type PracticeSession, getPracticeSessions, addPracticeSession, deletePracticeSession } from "@/lib/storage"
 import { localDayKey, isDayKey, lastDays, practiceStats, sessionDayKey } from "@/lib/dates"
 import { DEGREE_COLORS } from "@/data/scales"
+import { alpha } from "@/lib/color"
 
 const MOOD_LABELS = ["", "Frustrado", "Regular", "Bien", "Muy bien", "Excelente"]
 const MOOD_COLORS = ["", "#ef4444", "#f59e0b", "#60a5fa", "#34d399", DEGREE_COLORS[0]]
@@ -194,7 +195,7 @@ export default function ProgresoPage() {
               {[1,2,3,4,5].map(n => (
                 <button key={n} onClick={() => setForm(p => ({ ...p, mood: n }))}
                   style={{ width: 40, height: 40, borderRadius: 10, border: `1.5px solid ${form.mood === n ? MOOD_COLORS[n] : "rgba(255,255,255,0.145)"}`,
-                    background: form.mood === n ? `${MOOD_COLORS[n]}20` : "rgba(255,255,255,0.048)",
+                    background: form.mood === n ? alpha(MOOD_COLORS[n], 0.125) : "rgba(255,255,255,0.048)",
                     color: form.mood === n ? MOOD_COLORS[n] : "rgba(255,255,255,0.505)", fontSize: 13, fontWeight: 600,
                     cursor: "pointer", transition: "all 0.15s" }}>
                   {n}
@@ -244,8 +245,8 @@ export default function ProgresoPage() {
                 <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
                   {s.bpm && <span className="mc-mono-tag">{s.bpm} BPM</span>}
                   {s.mood && (
-                    <span style={{ width: 28, height: 28, borderRadius: 8, background: `${MOOD_COLORS[s.mood]}20`,
-                      border: `1px solid ${MOOD_COLORS[s.mood]}40`, color: MOOD_COLORS[s.mood],
+                    <span style={{ width: 28, height: 28, borderRadius: 8, background: alpha(MOOD_COLORS[s.mood], 0.125),
+                      border: `1px solid ${alpha(MOOD_COLORS[s.mood], 0.25)}`, color: MOOD_COLORS[s.mood],
                       fontSize: 12, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>
                       {s.mood}
                     </span>

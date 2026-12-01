@@ -11,6 +11,7 @@ import {
   CATEGORIES, THEORY, GENRE_GUIDE, ALL_PATTERNS, OPEN_CHORDS, STYLE_VOICINGS, categoryOf,
   type Stroke, type StrumPattern,
 } from "@/data/rhythms"
+import { alpha } from "@/lib/color"
 
 // "Em7·" → "Em7" (el punto solo distingue el voicing movible del abierto en los datos)
 const chordLabel = (name: string) => name.replace("·", "").replace(/^3ª/, "3ª ").replace(/^8va/, "8va ")
@@ -23,7 +24,6 @@ const MUTE_C = "oklch(0.78 0.13 90)"
 const BASS_C = "oklch(0.76 0.14 150)"
 
 // "oklch(L C H)" → "oklch(L C H / a)"
-const alpha = (color: string, a: number) => `${color.slice(0, -1)} / ${a})`
 
 function subLabel(i: number, spb: number): { text: string; strong: boolean } {
   const beat = Math.floor(i / spb) + 1

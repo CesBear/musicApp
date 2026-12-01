@@ -3,6 +3,7 @@
 import { useState, type KeyboardEvent } from "react"
 import { CIRCLE_NOTES, CIRCLE_FUNC_COLOR, keyScaleNotes } from "@/data/circle"
 import { spokenNote } from "@/data/scales"
+import { alpha } from "@/lib/color"
 import { circleChords, type Func } from "@/lib/harmony"
 
 // Color de cada grado según su función armónica (la misma que en Progresiones)
@@ -147,13 +148,13 @@ export default function CircleOfFifths({ selected, onSelect }: Props) {
 
         const outerFilter = isSelMajor
           ? `drop-shadow(0 0 12px ${baseColor})`
-          : isNearFocus ? `drop-shadow(0 0 8px ${neighborColor}88)`
+          : isNearFocus ? `drop-shadow(0 0 8px ${alpha(neighborColor, 0.53)})`
           : isHovMajor  ? hoverGlow
           : undefined
 
         const innerFilter = isSelMinor
           ? `drop-shadow(0 0 10px ${minorColor})`
-          : isNearFocus && innerDeg ? `drop-shadow(0 0 7px ${neighborMinColor}aa)`
+          : isNearFocus && innerDeg ? `drop-shadow(0 0 7px ${alpha(neighborMinColor, 0.67)})`
           : isHovMinor  ? hoverGlow
           : undefined
 

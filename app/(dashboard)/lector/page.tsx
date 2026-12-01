@@ -3,6 +3,7 @@
 import { useState } from "react"
 import dynamic from "next/dynamic"
 import { DEGREE_COLORS } from "@/data/scales"
+import { alpha } from "@/lib/color"
 
 // alphaTab is browser-only — must not SSR
 const GuitarProViewer = dynamic(() => import("@/components/GuitarProViewer"), { ssr: false })
@@ -58,7 +59,7 @@ export default function LectorPage() {
             padding: "60px 24px",
             display: "flex", flexDirection: "column", alignItems: "center", gap: 14,
             cursor: "pointer",
-            background: drag ? `${DEGREE_COLORS[0]}09` : "rgba(255,255,255,0.035)",
+            background: drag ? alpha(DEGREE_COLORS[0], 0.035) : "rgba(255,255,255,0.035)",
             transition: "all 0.15s",
           }}
         >

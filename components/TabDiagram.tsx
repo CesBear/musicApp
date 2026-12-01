@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { playGuitarString, getAudioTime, getVisualLatencyMs } from "@/lib/audio"
 import { GUITAR_TUNING_MIDI, STRING_LABELS } from "@/data/scales"
+import { alpha } from "@/lib/color"
 
 export type TabNote  = { string: number; fret: number }   // string: 0 = low E ... 5 = high e
 export type TieType  = "h" | "p" | "s" | "t" | "b"        // hammer-on, pull-off, slide, tap, bend
@@ -39,7 +40,6 @@ const TIE_GAIN: Partial<Record<TieType, number>> = { h: 0.065, p: 0.065, t: 0.11
 
 const ACCENT = "oklch(0.80 0.15 70)"
 // "oklch(L C H)" → "oklch(L C H / a)" — the only valid way to add alpha to an oklch() string.
-const alpha = (color: string, a: number) => `${color.slice(0, -1)} / ${a})`
 
 // Standard tab picking symbols: ⊓ (staple, open at the bottom) for a downstroke,
 // V (open at the top) for an upstroke.

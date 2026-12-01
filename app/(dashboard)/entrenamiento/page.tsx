@@ -10,8 +10,8 @@ import {
   WORKOUT_PLAN, TOTAL_WORKOUT_HOURS, LEVELS, TAG_PREFIX, REST_NOTE, WORKOUT_PRINCIPLES, WORKOUT_QUOTES,
   blockMinutes, type PlannedSession, type SessionBlock,
 } from "@/data/workout"
+import { alpha } from "@/lib/color"
 
-const alpha = (color: string, a: number) => `${color.slice(0, -1)} / ${a})`
 const LEN_KEY = "mm-workout-len"
 
 const INTERVALS: Record<number, string> = {

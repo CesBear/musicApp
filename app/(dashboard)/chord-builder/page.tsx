@@ -5,10 +5,10 @@ import ChordDiagram from "@/components/ChordDiagram"
 import { CHORD_VOICINGS, CHORD_TYPES, ROOT_NOTES, ChordType, computeTriads, rootToIdx, voicingPositionLabel } from "@/data/chords"
 import { GUITAR_TUNING, GUITAR_TUNING_MIDI, DEGREE_COLORS, bestRootName, degreeSemitones, spellNote } from "@/data/scales"
 import { playChord, playGuitarString } from "@/lib/audio"
+import { alpha } from "@/lib/color"
 
 const ACCENT = DEGREE_COLORS[0]
 // "oklch(L C H)" → "oklch(L C H / a)"
-const alpha = (color: string, a: number) => `${color.slice(0, -1)} / ${a})`
 
 // Las tríadas en grupos de cuerdas solo son voicings completos del acorde mayor y del menor:
 // en un 7, 6, add9 o 9 les falta la nota que le da nombre al acorde.

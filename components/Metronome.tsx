@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react"
 import { playMetronomeClick, getAudioTime, getVisualLatencyMs, ClickSound } from "@/lib/audio"
 import { DEGREE_COLORS } from "@/data/scales"
+import { alpha } from "@/lib/color"
 
 type Subdiv = "none" | "8th"
 
@@ -23,7 +24,7 @@ const ACCENT_COLOR: Record<AccentLevel, string> = {
   0: "rgba(255,255,255,0.145)",
 }
 const ACCENT_BORDER: Record<AccentLevel, string> = {
-  2: `${DEGREE_COLORS[0]}80`,
+  2: alpha(DEGREE_COLORS[0], 0.5),
   1: "rgba(255,255,255,0.22)",
   0: "rgba(255,255,255,0.09)",
 }
@@ -132,7 +133,7 @@ export default function Metronome() {
     fontFamily: "var(--font-mono)",
     letterSpacing: "0.06em",
     border: active ? `1px solid ${DEGREE_COLORS[0]}` : "1px solid rgba(255,255,255,0.145)",
-    background: active ? `${DEGREE_COLORS[0]}18` : "rgba(255,255,255,0.06)",
+    background: active ? alpha(DEGREE_COLORS[0], 0.1) : "rgba(255,255,255,0.06)",
     color: active ? DEGREE_COLORS[0] : "rgba(255,255,255,0.707)",
     cursor: "pointer",
     transition: "all 0.12s",
@@ -164,8 +165,8 @@ export default function Metronome() {
         <button onClick={() => setOn(v => !v)} aria-label={on ? "Detener el metrónomo" : "Iniciar el metrónomo"} style={{
           display: "flex", alignItems: "center", gap: 5,
           padding: "4px 12px", borderRadius: 999, fontSize: 11, fontWeight: 600, cursor: "pointer",
-          border: on ? "1px solid rgba(255,80,80,0.4)" : `1px solid ${DEGREE_COLORS[0]}60`,
-          background: on ? "rgba(255,80,80,0.12)" : `${DEGREE_COLORS[0]}12`,
+          border: on ? "1px solid rgba(255,80,80,0.4)" : `1px solid ${alpha(DEGREE_COLORS[0], 0.38)}`,
+          background: on ? "rgba(255,80,80,0.12)" : alpha(DEGREE_COLORS[0], 0.07),
           color: on ? "#ff6060" : DEGREE_COLORS[0],
           transition: "all 0.15s",
         }}>
@@ -229,7 +230,7 @@ export default function Metronome() {
                 width: 26, height: 26, borderRadius: 5, flexShrink: 0,
                 border: isActive ? `1.5px solid ${DEGREE_COLORS[0]}` : `1px solid ${ACCENT_BORDER[accent]}`,
                 background: isActive ? DEGREE_COLORS[0]
-                  : accent === 2 ? `${DEGREE_COLORS[0]}20`
+                  : accent === 2 ? alpha(DEGREE_COLORS[0], 0.13)
                   : accent === 1 ? "rgba(255,255,255,0.09)"
                   : "rgba(255,255,255,0.035)",
                 color: isActive ? "#0a0a08" : ACCENT_COLOR[accent],

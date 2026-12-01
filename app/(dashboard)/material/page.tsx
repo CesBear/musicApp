@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react"
 import { type Lesson, type LessonMaterial, getLessons, addLesson, updateLesson, deleteLesson, getLessonMaterials } from "@/lib/storage"
 import { DEGREE_COLORS } from "@/data/scales"
+import { alpha } from "@/lib/color"
 
 type Tab = "temas" | "lecciones" | "nueva"
 const KIND_ICON: Record<string, string> = { pdf: "PDF", audio: "♪", tab: "TAB", video: "▷" }
@@ -430,8 +431,8 @@ export default function MaterialPage() {
                   fontSize: 11, fontFamily: "var(--font-mono)", letterSpacing: "0.06em",
                   padding: "5px 12px", borderRadius: 20, border: "1px solid",
                   cursor: "pointer", transition: "all 0.12s",
-                  background: filter === t.id ? t.color + "22" : "transparent",
-                  borderColor: filter === t.id ? t.color + "88" : "rgba(255,255,255,0.145)",
+                  background: filter === t.id ? alpha(t.color, 0.13) : "transparent",
+                  borderColor: filter === t.id ? alpha(t.color, 0.53) : "rgba(255,255,255,0.145)",
                   color: filter === t.id ? t.color : "rgba(255,255,255,0.6)",
                 }}
               >
@@ -464,7 +465,7 @@ export default function MaterialPage() {
                     flexDirection: "column",
                   }}
                   onMouseEnter={e => {
-                    e.currentTarget.style.borderColor = area.color + "66"
+                    e.currentTarget.style.borderColor = alpha(area.color, 0.4)
                     e.currentTarget.style.transform = "translateY(-2px)"
                   }}
                   onMouseLeave={e => {
