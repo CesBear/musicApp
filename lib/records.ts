@@ -116,7 +116,13 @@ async function withRecordLock<T>(c: Collection, userId: string, id: string, fn: 
   try {
     return await fn()
   } finally {
-    if ((await redis.get<string>(key)) === token) await redis.del(key)
+    // Soltar el candado no puede cambiar el resultado: si Redis falla aquí, la escritura ya se
+    // hizo (responder 500 haría que la app la diera por perdida) y el candado vence solo en 5 s.
+    try {
+      if ((await redis.get<string>(key)) === token) await redis.del(key)
+    } catch (err) {
+      console.error("[records] no se pudo soltar el candado:", err)
+    }
   }
 }
 

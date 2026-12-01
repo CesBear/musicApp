@@ -291,6 +291,16 @@ describe("lecciones: sin escrituras perdidas", () => {
     expect(await getLessons()).toMatchObject([{ id: l.id, status: "done", notes: "repasar" }])
   }))
 
+  it("si falla soltar el candado, el cambio ya hecho no se reporta como error", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const l = await postLesson()
+    R._failOn((cmd, args) => (cmd === "del" || cmd === "get") && String(args[0]).startsWith("lock:"))
+    const res = await lessonById.PATCH(jsonReq("PATCH", { status: "done" }), ctx(l.id))
+    expect(res.status).toBe(200)
+    R._failOn(() => false)
+    expect(await getLessons()).toMatchObject([{ id: l.id, status: "done" }])
+  })
+
   it("3 POST en paralelo guardan las 3", () => underRaces(async () => {
     await Promise.all(["a", "b", "c"].map(title => postLesson({ title })))
     expect((await getLessons()).map(l => l.title).sort()).toEqual(["a", "b", "c"])
@@ -424,6 +434,19 @@ describe("registro", () => {
     const loserCode = r1.status === 200 ? "BBBBBBBBBBBBBBBBBBBB" : "AAAAAAAAAAAAAAAAAAAA"
     expect(R._peek(`invite:${loserCode}`)).not.toBeNull()
   }))
+
+  it("email registrado en paralelo y falla devolver el código: sigue siendo 409, no 500", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    R._setLatency(4, false)
+    R._seed("invite:AAAAAAAAAAAAAAAAAAAA", { createdAt: "x" })
+    R._seed("invite:BBBBBBBBBBBBBBBBBBBB", { createdAt: "x" })
+    R._failOn((cmd, args) => cmd === "set" && String(args[0]).startsWith("invite:"))
+    const [r1, r2] = await Promise.all([
+      reg(user({ email: "same@x.com", code: "AAAAAAAAAAAAAAAAAAAA" }), "192.0.2.1"),
+      reg(user({ email: "same@x.com", code: "BBBBBBBBBBBBBBBBBBBB" }), "192.0.2.2"),
+    ])
+    expect([r1.status, r2.status].sort()).toEqual([200, 409])
+  })
 
   it("si crear el usuario falla, el código vuelve a quedar disponible (con su vencimiento)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {})

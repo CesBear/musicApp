@@ -45,7 +45,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "No se pudo crear la cuenta. Probá de nuevo." }, { status: 500 })
   }
   if (!created) {
-    await restoreInvite(claim)
+    // Si devolver el código falla, la respuesta sigue siendo «email ya registrado», no un 500
+    await restoreInvite(claim).catch(e => console.error("[register] no se pudo devolver el código:", e))
     return NextResponse.json({ error: EMAIL_TAKEN }, { status: 409 })
   }
   return NextResponse.json({ ok: true })

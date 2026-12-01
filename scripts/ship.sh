@@ -40,7 +40,9 @@ snapshot_tree() {
   local idx
   idx="$(mktemp)"
   cp "$(git rev-parse --git-path index)" "$idx"
-  GIT_INDEX_FILE="$idx" git add -A
+  # Dentro de $(...) no rige `set -e`: si `git add` falla, las dos fotos saldrían iguales al
+  # índice viejo, no habría commit y se desplegaría el árbol de trabajo sin commitear.
+  if ! GIT_INDEX_FILE="$idx" git add -A; then rm -f "$idx"; return 1; fi
   GIT_INDEX_FILE="$idx" git write-tree
   rm -f "$idx"
 }
@@ -56,7 +58,7 @@ if [[ -n "$(git status --porcelain)" ]]; then
     [[ -z "$msg" ]] && { echo "Abortado: nada se pusheó."; exit 1; }
   fi
 fi
-tree="$(snapshot_tree)"
+tree="$(snapshot_tree)" || { echo "Abortado: no se pudo leer el árbol de trabajo (git add falló). Nada se pusheó."; exit 1; }
 
 # 2. Pruebas de teoría + audio renderizado
 echo "── Pruebas ─────────────────────────────────"
@@ -71,7 +73,8 @@ echo "── Pruebas de navegador ───────────────�
 npm run test:e2e
 
 # 5. Commit de exactamente lo probado
-if [[ "$(snapshot_tree)" != "$tree" ]]; then
+after="$(snapshot_tree)" || { echo "Abortado: no se pudo leer el árbol de trabajo (git add falló). Nada se pusheó."; exit 1; }
+if [[ "$after" != "$tree" ]]; then
   echo "Abortado: algún archivo cambió mientras corrían el build o las pruebas, así que lo"
   echo "probado ya no es lo que hay en disco. No se commiteó ni se pusheó nada; volvé a correr."
   exit 1

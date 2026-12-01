@@ -9,7 +9,8 @@ if (!process.env.UPSTASH_REDIS_REST_URL) {
     for (const line of lines) {
       const [key, ...rest] = line.split("=")
       if (key?.trim() && rest.length) {
-        process.env[key.trim()] = rest.join("=").trim()
+        // `vercel env pull` escribe los valores entre comillas: sin quitarlas la URL de Upstash no es válida
+        process.env[key.trim()] = rest.join("=").trim().replace(/^["']|["']$/g, "")
       }
     }
   }

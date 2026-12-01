@@ -18,6 +18,8 @@ export default auth((req) => {
   }
 })
 
+// /_next/image SÍ pasa por aquí: la app no usa next/image, y el optimizador serviría las hojas de
+// clase de /public/clases (?url=/clases/…) a quien no ha iniciado sesión.
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!api|_next/static|favicon.ico).*)"],
 }
