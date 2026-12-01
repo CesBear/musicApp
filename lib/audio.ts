@@ -12,7 +12,7 @@ let _amp: AmpChain | null = null
 // Every guitar voice (sounding or scheduled in the future) registers here so
 // a hard stop can silence pending notes — clearing UI timers isn't enough
 // because Web Audio nodes are already committed to the audio clock.
-type LiveVoice = { g: GainNode; src: AudioScheduledSourceNode }
+type LiveVoice = { g: GainNode; src: AudioScheduledSourceNode; startAt: number }   // startAt: hora del reloj de audio
 const _liveVoices = new Set<LiveVoice>()
 
 export function stopAllGuitarNotes(fade = 0.025): void {
@@ -21,17 +21,26 @@ export function stopAllGuitarNotes(fade = 0.025): void {
   for (const v of _liveVoices) {
     try {
       v.g.gain.cancelScheduledValues(now)
-      v.g.gain.setValueAtTime(v.g.gain.value, now)
-      v.g.gain.linearRampToValueAtTime(0, now + fade)
-      v.src.stop(now + fade + 0.01)
+      if (v.startAt > now) {
+        // Agendada pero sin empezar: no hay nada que fundir. Su ganancia todavía vale 1 (el
+        // valor por defecto del nodo, la envolvente arranca en startAt), así que «bajar desde
+        // el valor actual» era un fundido desde 1 justo cuando la fuente arrancaba: un chasquido
+        // más fuerte que la nota. Se deja en silencio y la fuente no llega a sonar.
+        v.g.gain.setValueAtTime(0, now)
+        v.src.stop(now)
+      } else {
+        v.g.gain.setValueAtTime(v.g.gain.value, now)
+        v.g.gain.linearRampToValueAtTime(0, now + fade)
+        v.src.stop(now + fade + 0.01)
+      }
     } catch { /**/ }
   }
   _liveVoices.clear()
 }
 
 /** Registra una voz para que stopAllGuitarNotes() la corte; al terminar se olvida y se desconecta. */
-function trackVoice(g: GainNode, src: AudioScheduledSourceNode, endRel: number): void {
-  const voice: LiveVoice = { g, src }
+function trackVoice(g: GainNode, src: AudioScheduledSourceNode, startAt: number, endRel: number): void {
+  const voice: LiveVoice = { g, src, startAt }
   _liveVoices.add(voice)
   setTimeout(() => {
     _liveVoices.delete(voice)
@@ -126,7 +135,7 @@ export function playGuitarString(midi: number, when = 0, gainPeak = 0.11, maxDur
     g.connect(guitarInput())
     src.start(t0)
     src.stop(t0 + end + 0.05)
-    trackVoice(g, src, when + end)
+    trackVoice(g, src, t0, when + end)
     return g
   }
 
@@ -158,7 +167,7 @@ export function playGuitarString(midi: number, when = 0, gainPeak = 0.11, maxDur
 
   osc.start(t0)
   osc.stop(t0 + dur + 0.05)
-  trackVoice(g, osc, when + dur)
+  trackVoice(g, osc, t0, when + dur)
   return g
 }
 
@@ -315,7 +324,7 @@ export function playChugChord(when = 0, velocity = 1, open = false, maxDur?: num
         src.connect(lp); lp.connect(g); g.connect(input)
         src.start(t0)
         src.stop(t0 + dur + 0.05)
-        trackVoice(g, src, Math.max(when, 0) + dur + 0.05)
+        trackVoice(g, src, t0, Math.max(when, 0) + dur + 0.05)
       })
     })
     return
@@ -347,7 +356,7 @@ export function playChugChord(when = 0, velocity = 1, open = false, maxDur?: num
 
       osc.connect(lp); lp.connect(g); g.connect(input)
       osc.start(t0); osc.stop(t0 + dur + 0.05)
-      trackVoice(g, osc, Math.max(when, 0) + dur + 0.05)
+      trackVoice(g, osc, t0, Math.max(when, 0) + dur + 0.05)
     })
   })
 
@@ -363,7 +372,7 @@ export function playChugChord(when = 0, velocity = 1, open = false, maxDur?: num
   sg.gain.exponentialRampToValueAtTime(0.001, t0 + 0.018)
   scrape.connect(bp); bp.connect(sg); sg.connect(input)
   scrape.start(t0); scrape.stop(t0 + 0.025)
-  trackVoice(sg, scrape, Math.max(when, 0) + 0.025)
+  trackVoice(sg, scrape, t0, Math.max(when, 0) + 0.025)
 }
 
 // Percussive muted strum ("chuck"): noise snap + low thump, no pitch.
@@ -382,7 +391,7 @@ export function playMutedStrum(when = 0, velocity = 1): void {
     src.connect(g)
     g.connect(guitarInput())
     src.start(t0)
-    trackVoice(g, src, when + smp.buffer.duration / smp.rate)
+    trackVoice(g, src, t0, when + smp.buffer.duration / smp.rate)
     return
   }
 
@@ -399,7 +408,7 @@ export function playMutedStrum(when = 0, velocity = 1): void {
   g.gain.exponentialRampToValueAtTime(0.001, t0 + dur)
   src.connect(bp); bp.connect(g); g.connect(guitarInput())
   src.start(t0); src.stop(t0 + dur + 0.01)
-  trackVoice(g, src, when + dur + 0.01)
+  trackVoice(g, src, t0, when + dur + 0.01)
 
   const osc = ctx.createOscillator()
   osc.type = "sine"
@@ -411,7 +420,7 @@ export function playMutedStrum(when = 0, velocity = 1): void {
   g2.gain.exponentialRampToValueAtTime(0.001, t0 + 0.09)
   osc.connect(g2); g2.connect(guitarInput())
   osc.start(t0); osc.stop(t0 + 0.1)
-  trackVoice(g2, osc, when + 0.1)
+  trackVoice(g2, osc, t0, when + 0.1)
 }
 
 export function getAudioTime(): number {

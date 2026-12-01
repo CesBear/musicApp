@@ -130,6 +130,54 @@ describe("tiempos relativos del motor de audio", () => {
   })
 })
 
+// ─── Tablatura ────────────────────────────────────────────────────────────────
+
+describe("tablatura (TabDiagram) con reloj falso", () => {
+  beforeEach(() => { vi.useFakeTimers(); H.resetClock() })
+  afterEach(() => { H.unmount(); vi.useRealTimers() })
+
+  const tab = (id: string, fret: number) => ({ id, title: id, steps: [{ notes: [{ string: 0, fret }] }] })
+  const tabButtons = () => buttons().filter(b => /TOCAR|PARAR/.test(text(b)))
+  const notes = () => H.calls.filter(c => c.fn === "playGuitarString").map(c => c.args[0] as number)
+  const stops = () => H.calls.filter(c => c.fn === "stopAllGuitarNotes").length
+
+  async function mountTwo() {
+    const { default: TabDiagram } = await import("@/components/TabDiagram")
+    const T = TabDiagram as (p: { exercise: ReturnType<typeof tab>; bpm: number }) => unknown
+    H.mount(() => [T({ exercise: tab("a", 1), bpm: 120 }), T({ exercise: tab("b", 5), bpm: 120 })])
+  }
+
+  it("tocar otra tablatura para la que estaba sonando (antes se apilaban los dos loops)", async () => {
+    await mountTwo()
+    ;(tabButtons()[0].props.onClick as () => void)()
+    vi.advanceTimersByTime(1000)
+    expect(new Set(notes())).toEqual(new Set([41]))            // Mi grave, traste 1
+    H.calls.length = 0
+    ;(tabButtons()[1].props.onClick as () => void)()
+    vi.advanceTimersByTime(2000)
+    expect(new Set(notes()), "solo debe sonar la segunda").toEqual(new Set([45]))
+    expect(tabButtons().map(b => text(b).trim())).toEqual(["▶ TOCAR", "◼ PARAR"])
+  })
+
+  it("PARAR corta las notas ya agendadas y no deja ninguna nueva", async () => {
+    await mountTwo()
+    ;(tabButtons()[0].props.onClick as () => void)()
+    vi.advanceTimersByTime(500)
+    expect(stops()).toBe(0)
+    ;(tabButtons()[0].props.onClick as () => void)()
+    expect(stops()).toBe(1)
+    H.calls.length = 0
+    vi.advanceTimersByTime(2000)
+    expect(notes()).toEqual([])
+  })
+
+  it("desmontar una tablatura que no sonaba no corta el audio de nadie", async () => {
+    await mountTwo()
+    H.unmount()
+    expect(stops()).toBe(0)
+  })
+})
+
 // ─── Metrónomo ────────────────────────────────────────────────────────────────
 
 describe("metrónomo con reloj falso", () => {

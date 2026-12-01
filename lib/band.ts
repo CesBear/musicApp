@@ -48,6 +48,9 @@ const GROOVES: Record<string, Groove> = {
   halftime: { id: "halftime", label: "Half-time", drums: { K: [0, 1.5], S: [2], H: every(0.5, 4) }, bass: [{ at: 0 }, { at: 1.5 }] },
   galope:   { id: "galope", label: "Galope", drums: { K: [0, 0.5, 0.75, 1, 1.5, 1.75, 2, 2.5, 2.75, 3, 3.5, 3.75], S: [1, 3], H: every(0.5, 4) },
               bass: [0, 0.5, 0.75, 1, 1.5, 1.75, 2, 2.5, 2.75, 3, 3.5, 3.75].map(at => ({ at })) },
+  // Tres golpes por pulso: bombo y bajo siguen el tresillo de la guitarra (el groove de rock,
+  // en corcheas rectas, chocaba con él en cada «+»)
+  galopeT:  { id: "galopeT", label: "Galope en tresillo", drums: { K: every(T, 4), S: [1, 3], H: [0, 1, 2, 3] }, bass: every(T, 4).map(at => ({ at })) },
   // Compases que no son 4/4
   vals:     { id: "vals", label: "Vals 3/4", drums: { K: [0], R: [1, 2], H: every(0.5, 3) }, bass: [{ at: 0 }] },
   polka:    { id: "polka", label: "Polka 2/4", drums: { K: [0, 1], S: [0.5, 1.5], H: every(0.5, 2) }, bass: [{ at: 0 }, { at: 1, note: "5" }] },
@@ -68,10 +71,11 @@ const BY_PATTERN: Record<string, string> = {
   reggae: "reggae", ska: "ska", rocksteady: "reggae",
   punk: "punk", thrash: "thrash", "half-time": "halftime", "hard-rock": "rock",
   fantasma: "basico", backbeat: "basico", chuck: "pop",
+  "galope-tresillo": "galopeT",
 }
 
 export function grooveFor(p: StrumPattern): Groove {
-  const id = BY_PATTERN[p.id] ?? (p.voice === "chug" ? (p.subsPerBeat === 4 ? "galope" : "rock") : p.beats === 3 ? "vals" : "basico")
+  const id = BY_PATTERN[p.id] ?? (p.voice === "chug" ? (p.subsPerBeat === 4 ? "galope" : p.subsPerBeat === 3 ? "galopeT" : "rock") : p.beats === 3 ? "vals" : "basico")
   return GROOVES[id]
 }
 

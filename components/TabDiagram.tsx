@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { playGuitarString, getAudioTime, getVisualLatencyMs } from "@/lib/audio"
+import { playGuitarString, getAudioTime, getVisualLatencyMs, stopAllGuitarNotes } from "@/lib/audio"
 import { GUITAR_TUNING_MIDI, STRING_LABELS } from "@/data/scales"
 import { alpha } from "@/lib/color"
 
@@ -50,6 +50,10 @@ function PickGlyph({ x, y, dir, color }: { x: number; y: number; dir: PickDir; c
   return <path d={d} fill="none" stroke={color} strokeWidth={1.3} strokeLinejoin="round" strokeLinecap="round" />
 }
 
+// El diagrama que está sonando (los loops no terminan solos: sin esto se apilaban). `owner` es
+// su schedRef, que identifica a la instancia.
+let playingTab: { owner: object; stop: () => void } | null = null
+
 export default function TabDiagram({ exercise, bpm }: { exercise: TabExercise; bpm: number }) {
   const [playing, setPlaying]       = useState(false)
   const [activeStep, setActiveStep] = useState(-1)
@@ -67,8 +71,11 @@ export default function TabDiagram({ exercise, bpm }: { exercise: TabExercise; b
   const subdiv = exercise.subdivision ?? 2
 
   const stop = useCallback(() => {
-    if (schedRef.current) clearInterval(schedRef.current)
+    // Solo si este diagrama estaba sonando: corta también las notas ya agendadas en el reloj de
+    // audio (el scheduler va ~120 ms adelantado), que si no seguían sonando tras PARAR o al salir
+    if (schedRef.current) { clearInterval(schedRef.current); stopAllGuitarNotes() }
     schedRef.current = null
+    if (playingTab?.owner === schedRef) playingTab = null
     highlightTimers.current.forEach(clearTimeout)
     highlightTimers.current.clear()
     setPlaying(false)
@@ -76,6 +83,9 @@ export default function TabDiagram({ exercise, bpm }: { exercise: TabExercise; b
   }, [])
 
   const start = useCallback(() => {
+    // Una tablatura a la vez: en una página con varias (Tapping 1) tocar otra para la anterior
+    if (playingTab && playingTab.owner !== schedRef) playingTab.stop()
+    playingTab = { owner: schedRef, stop }
     if (schedRef.current) clearInterval(schedRef.current)
     highlightTimers.current.forEach(clearTimeout)
     highlightTimers.current.clear()
@@ -110,7 +120,7 @@ export default function TabDiagram({ exercise, bpm }: { exercise: TabExercise; b
         stepRef.current++
       }
     }, 25)
-  }, [exercise, subdiv])
+  }, [exercise, subdiv, stop])
 
   useEffect(() => () => stop(), [stop])
 

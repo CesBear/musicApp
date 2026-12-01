@@ -170,11 +170,13 @@ export const CATEGORIES: Category[] = [
       },
       {
         id: "seis-octavos", label: "Balada 6/8", timeSignature: "6/8", beats: 2, subsPerBeat: 3, level: 2, bpmHint: 55,
-        strokes: ["D", "-", "D", "U", "D", "U"],
+        // Acentos en las corcheas 1 y 4 (los dos pulsos), como la mitad en 6/8 del huapango. Con
+        // D - D U D U (el rasgueo del vals) las bajadas completas caían en 1, 3 y 5: sonaba a 3/4.
+        strokes: ["D", "-", "d", "U", "d", "u"],
         countLabels: ["1", "dos", "tres", "2", "dos", "tres"],
         chords: ["G", "Em", "C", "D"],
         desc: "6/8: dos pulsos grandes divididos en tres corcheas (compás compuesto). El vaivén de las baladas lentas.",
-        tip: "Siente «UNO-dos-tres, DOS-dos-tres» y mece el brazo como un columpio. La bajada fuerte va en cada «uno».",
+        tip: "Siente «UNO-dos-tres, DOS-dos-tres» y mece el brazo como un columpio. Lo fuerte va en cada «uno»: el primero cae en bajada y el segundo en subida; lo demás, apenas rozado.",
         songs: "Perfect · Ed Sheeran",
       },
       {
@@ -237,7 +239,7 @@ export const CATEGORIES: Category[] = [
         id: "kiko-scratch", label: "Funk-pop · estilo Kiko Cibrián", timeSignature: "4/4", beats: 4, subsPerBeat: 4, level: 3, bpmHint: 112, staccato: true,
         strokes: ["D", "x", "x", "U", "x", "x", "D", "x", "x", "x", "x", "U", "x", "x", "D", "x"],
         chords: ["Am9", "D9"],
-        desc: "La base de todo: el sonido del Luis Miguel funk-pop de los 90: scratch muteado constante y stabs cortos de 9ª en el 1, la «a» del 1, el «+» del 2 y la «a» del 3.",
+        desc: "La base de todo: el sonido del Luis Miguel funk-pop de los 90: scratch muteado constante y stabs cortos de 9ª en el 1, la «a» del 1, el «+» del 2, la «a» del 3 y el «+» del 4.",
         tip: "Guitarra limpia (single coil, chorus y compresor). El scratch va con la izquierda apoyada sin presionar; el stab, apretando y soltando de inmediato.",
         songs: "Será que no me amas · Luis Miguel — Suave · Luis Miguel",
       },
@@ -485,7 +487,7 @@ export const CATEGORIES: Category[] = [
         id: "hard-rock", label: "Hard rock", timeSignature: "4/4", beats: 4, subsPerBeat: 2, level: 2, bpmHint: 110, voice: "chug",
         strokes: ["D", "-", "D", "U", "-", "U", "D", "-"],
         powerRoots: [45, 50, 43, 45],
-        desc: "El patrón pop universal… con power chords y actitud. A5–D5–G5.",
+        desc: "El patrón pop universal sin la última subida… con power chords y actitud. A5–D5–G5.",
         tip: "Palm mute en las bajadas y deja abrir las subidas para que el riff respire.",
       },
     ],

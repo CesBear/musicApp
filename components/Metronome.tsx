@@ -44,16 +44,17 @@ export default function Metronome() {
 
   const denominator = DENOMINATORS[denIdx]
 
-  // Resize accent array when numerator changes
-  useEffect(() => {
-    setAccents(prev => Array.from({ length: numerator }, (_, i) =>
-      i < prev.length ? prev[i] : (i === 0 ? 2 : 1)
-    ) as AccentLevel[])
-  }, [numerator])
+  // Cambiar los tiempos del compás ajusta a la vez sus acentos (los nuevos entran como normales)
+  const changeNumerator = (delta: number) => {
+    const n = Math.min(16, Math.max(1, numerator + delta))
+    setNumerator(n)
+    setAccents(prev => Array.from({ length: n }, (_, i) => i < prev.length ? prev[i] : (i === 0 ? 2 : 1)) as AccentLevel[])
+  }
+  const toggle = () => { setBeatViz(-1); setOn(v => !v) }
 
   // Live ref for scheduler — avoids restarts on every state change
   const liveRef = useRef({ bpm, numerator, subdiv, sound, accents })
-  liveRef.current = { bpm, numerator, subdiv, sound, accents }
+  useEffect(() => { liveRef.current = { bpm, numerator, subdiv, sound, accents } })
 
   const schedRef    = useRef<ReturnType<typeof setInterval> | null>(null)
   const nextTimeRef = useRef(0)
@@ -93,13 +94,11 @@ export default function Metronome() {
     if (on) {
       nextTimeRef.current = getAudioTime() + 0.05
       tickRef.current = 0
-      setBeatViz(-1)
       schedRef.current = setInterval(schedule, 25)
     } else {
       if (schedRef.current) clearInterval(schedRef.current)
       schedRef.current = null
       clearViz()
-      setBeatViz(-1)
     }
     return () => { if (schedRef.current) clearInterval(schedRef.current); clearViz() }
   }, [on, schedule])
@@ -162,7 +161,7 @@ export default function Metronome() {
       {/* Row 1: header + play */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <span style={lbl}>METRÓNOMO</span>
-        <button onClick={() => setOn(v => !v)} aria-label={on ? "Detener el metrónomo" : "Iniciar el metrónomo"} style={{
+        <button onClick={toggle} aria-label={on ? "Detener el metrónomo" : "Iniciar el metrónomo"} style={{
           display: "flex", alignItems: "center", gap: 5,
           padding: "4px 12px", borderRadius: 999, fontSize: 11, fontWeight: 600, cursor: "pointer",
           border: on ? "1px solid rgba(255,80,80,0.4)" : `1px solid ${alpha(DEGREE_COLORS[0], 0.38)}`,
@@ -194,9 +193,9 @@ export default function Metronome() {
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <span style={lbl}>COMPÁS</span>
         <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-          <button onClick={() => setNumerator(n => Math.max(1, n - 1))} aria-label="Menos tiempos por compás" style={arrowBtn}>‹</button>
+          <button onClick={() => changeNumerator(-1)} aria-label="Menos tiempos por compás" style={arrowBtn}>‹</button>
           <span style={{ fontFamily: "var(--font-mono)", fontSize: 16, fontWeight: 700, color: "#fff", minWidth: 20, textAlign: "center" }}>{numerator}</span>
-          <button onClick={() => setNumerator(n => Math.min(16, n + 1))} aria-label="Más tiempos por compás" style={arrowBtn}>›</button>
+          <button onClick={() => changeNumerator(1)} aria-label="Más tiempos por compás" style={arrowBtn}>›</button>
           <span style={{ color: "rgba(255,255,255,0.45)", fontSize: 14, margin: "0 1px" }}>/</span>
           <button onClick={() => setDenIdx(i => Math.max(0, i - 1))} aria-label="Denominador anterior" style={arrowBtn}>‹</button>
           <span style={{ fontFamily: "var(--font-mono)", fontSize: 16, fontWeight: 700, color: "#fff", minWidth: 20, textAlign: "center" }}>{denominator}</span>

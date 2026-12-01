@@ -21,7 +21,8 @@ function loadAlphaTabScript(): Promise<void> {
     s.id = "alphatab-umd"
     s.src = "/alphatab/alphaTab.min.js"
     s.onload = () => resolve()
-    s.onerror = () => reject(new Error("alphaTab script failed to load"))
+    // Un fallo de red no se queda guardado: el siguiente intento vuelve a pedir el script
+    s.onerror = () => { atScriptPromise = null; s.remove(); reject(new Error("alphaTab script failed to load")) }
     document.head.appendChild(s)
   })
   return atScriptPromise
@@ -65,7 +66,6 @@ export default function GuitarProViewer({ file, onClear }: Props) {
 
     const origin = window.location.origin
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const api = new at.AlphaTabApi(containerRef.current, {
       core: {
         scriptFile:    `${origin}/alphatab/alphaTab.min.js`,
@@ -114,6 +114,7 @@ export default function GuitarProViewer({ file, onClear }: Props) {
 
   useEffect(() => {
     if (!file) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- otro archivo: el visor vuelve a «cargando» antes de pedírselo a alphaTab
     setLoaded(false); setTitle(""); setTrackCount(0); setError(null)
     if (apiReadyRef.current) {
       loadFileBytes(file)

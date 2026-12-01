@@ -35,6 +35,17 @@ describe("patrones de rasgueo", () => {
         if (!p.approach?.length) return
         for (const c of p.chords ?? []) expect(OPEN_CHORDS[c].includes(0), `${c} tiene cuerdas al aire`).toBe(false)
       })
+      // «Galope en tresillo» sonaba con el groove de rock: hat, bajo y bombo en corcheas rectas
+      // contra los tresillos de la guitarra.
+      it("la banda no toca corcheas rectas contra tresillos, ni tresillos contra corcheas", () => {
+        const g = grooveFor(p)
+        const hits = [...Object.values(g.drums).flat(), ...g.bass.map(b => b.at)]
+        const onGrid = (at: number, per: number) => Math.abs(at * per - Math.round(at * per)) < 1e-3   // every() redondea a 4 decimales
+        for (const at of hits) {
+          if (p.subsPerBeat === 3) expect(onGrid(at, 3), `golpe de banda en ${at} fuera del tresillo`).toBe(true)
+          else expect(onGrid(at, 4), `golpe de banda en ${at} fuera de la rejilla de semicorcheas`).toBe(true)
+        }
+      })
       it("tiene un groove de banda con el mismo largo de compás", () => {
         const g = grooveFor(p)
         const hits = [...Object.values(g.drums).flat(), ...g.bass.map(b => b.at)]
@@ -148,6 +159,22 @@ describe("los textos describen el patrón que suena", () => {
     expect(x.desc).toContain("cada 3 semicorcheas")
   })
 
+  it("funk-pop estilo Kiko: el texto nombra los cinco stabs que suenan", () => {
+    const x = ALL_PATTERNS.find(y => y.id === "kiko-scratch")!
+    const NAMES = ["", "la «e»", "el «+»", "la «a»"]
+    const stabs = x.strokes.flatMap((s, i) => "DU".includes(s) ? [i] : [])
+    expect(stabs).toEqual([0, 3, 6, 11, 14])
+    for (const i of stabs) {
+      const beat = Math.floor(i / 4) + 1, sub = i % 4
+      expect(x.desc, `falta el stab del golpe ${i}`).toContain(sub === 0 ? `en el ${beat}` : `${NAMES[sub]} del ${beat}`)
+    }
+  })
+  it("hard rock: no dice ser el patrón pop si no tiene sus mismos golpes", () => {
+    const hr = ALL_PATTERNS.find(y => y.id === "hard-rock")!, pop = ALL_PATTERNS.find(y => y.id === "pop")!
+    expect(hr.strokes.slice(0, 7)).toEqual(pop.strokes.slice(0, 7))
+    expect(hr.strokes[7]).toBe("-")
+    expect(hr.desc).toMatch(/sin la última subida/)
+  })
   it("el «descanso» de un pulso es silencio (no una bajada que resuena)", () => {
     for (const x of ALL_PATTERNS) {
       if (!/(descanso|silencio) en 2 y 4|un pulso de descanso/i.test(x.desc + " " + x.tip)) continue
@@ -211,6 +238,19 @@ describe("compases compuestos y pulsos del click", () => {
       const fromTip = [...x.tip.matchAll(/«([^»]+-[^»]+)»/g)].map(m => m[1].replace(/,\s*/g, "-")).join("-")
       expect(spoken, x.id).toBe(fromTip)
     }
+  })
+
+  // «Balada 6/8» tenía los mismos golpes que «Vals 3/4» (D - D U D U): las bajadas completas en
+  // las corcheas 1, 3 y 5 marcan tres pulsos, mientras el click y la banda marcan dos.
+  it("en 6/8 los golpes fuertes van solo en los dos pulsos (corcheas 1 y 4), no como en el vals", () => {
+    for (const x of ALL_PATTERNS.filter(y => y.timeSignature === "6/8")) {
+      const strong = x.strokes.flatMap((s, i) => "DUBP".includes(s) ? [i] : [])
+      expect(strong, x.id).toEqual(pulses(x))
+      expect(pulses(x), x.id).toEqual([0, 3])
+    }
+    expect(p("seis-octavos").strokes).not.toEqual(p("vals").strokes)
+    // la mitad en 6/8 del huapango sigue el mismo criterio
+    expect(p("huapango").strokes.slice(0, 6).flatMap((s, i) => "DU".includes(s) ? [i] : [])).toEqual([0, 3])
   })
 
   it("6/8 no se llama tresillos: la división en tres es la natural del compás compuesto", () => {
